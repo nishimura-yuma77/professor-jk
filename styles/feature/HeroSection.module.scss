@@ -258,15 +258,7 @@
   animation: slide-in 480ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
-.profile_text {
-  max-width: 31rem;
-  color: color-mix(in srgb, var(--color-text) 82%, var(--color-surface));
-  font-size: 0.8125rem;
-  line-height: 1.9;
-}
-
 .flavor_text {
-  margin-top: 0.75rem;
   color: color-mix(in srgb, var(--color-text) 65%, var(--color-surface));
   font-size: var(--font-size-small);
   font-style: italic;
@@ -530,7 +522,6 @@
 
   .tachie_area { width: 100%; max-width: clamp(21rem, 52svh, 25rem); }
   .subject_label, .subject_caption { font-size: 0.625rem; }
-  .profile_text { font-size: var(--font-size-base); }
   .transfer_console { font-size: var(--font-size-small); }
   .activity { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 
@@ -619,12 +610,6 @@
     letter-spacing: 0.015em;
 
     > span:not(.visually_hidden) { display: block; }
-  }
-
-  .profile_text {
-    max-width: none;
-    font-size: 0.9375rem;
-    line-height: 1.9;
   }
 
   .flavor_text { font-size: 0.8125rem; line-height: 1.8; }
@@ -734,10 +719,6 @@
     > span:not(.visually_hidden) { display: inline; }
   }
 
-  .profile_text {
-    max-width: 34rem;
-    font-size: 0.875rem;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -11,7 +11,7 @@ import useIntersectionObserver from "@/hooks/useIntersectionObserver";
 import TypewriterText from "@/components/primitives/TypewriterText";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { PROFILE_FLAVOR_TEXT, PROFILE_TEXT } from "@/const/profile"
+import { PROFILE_FLAVOR_TEXT } from "@/const/profile"
 import { XTWITTER_LINK, YOUTUBE_LINK } from "@/const/constants"
 import { usePageTransitionReady } from "@/components/providers/PageTransitionProvider"
 
@@ -216,7 +216,6 @@ export default function HeroSection() {
             <div
               className={`${style.description_area} ${isDescriptionVisible ? style.slide_in : ""}`}
             >
-              <p className={style.profile_text}>{PROFILE_TEXT}</p>
               <p className={style.flavor_text}>{PROFILE_FLAVOR_TEXT}</p>
             </div>
           </div>
