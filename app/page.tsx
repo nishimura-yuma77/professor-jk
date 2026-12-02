@@ -17,7 +17,7 @@ const homeWorks = [...WORKS].sort(
 export default function Home() {
   return (
     <>
-      <Header />
+      <Header revealOnScroll />
       <PageBackground className={style.main}>
         <HeroSection />
         <WorkSection>

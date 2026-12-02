@@ -20,13 +20,14 @@ const HERO_PHASE_DURATION = {
 
 const HERO_PHASE_INTERVAL = {
   observerToProtocol: 150,
-  protocolToTransferring: 160,
+  protocolToTerminalClosing: 160,
   transferringToPosing: 140,
   posingToCompleted: 80
 } as const
 
-// 表示領域に入ったら、観測から転送・ポーズまでの5フェーズを進める。
-type HeroPhase = "observer" | "protocol" | "transferring" | "posing" | "completed"
+// 名前→端末→観測→転送の順序を、各演出の完了イベントで進める。
+type HeroPhase = "wordmark" | "terminal-opening" | "observer" | "protocol"
+  | "terminal-closing" | "transferring" | "posing" | "completed"
 type ContentPhase = "headline" | "description"
 
 const getCharacterDelay = (text: string, duration: number) => (
@@ -39,12 +40,18 @@ export default function HeroSection() {
     ref,
     isVisible
   } = useIntersectionObserver<HTMLDivElement>({ once: true, threshold: 0.1 })
-  const [phase, setPhase] = useState<HeroPhase>("observer")
+  const [phase, setPhase] = useState<HeroPhase>("wordmark")
   const [contentPhase, setContentPhase] = useState<ContentPhase>("headline")
   const transitionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const canStartEncounter = isVisible && isPageTransitionReady
   const isHeadlineVisible = phase === "completed"
   const isDescriptionVisible = isHeadlineVisible && contentPhase !== "headline"
+  const isConsoleVisible = ["terminal-opening", "observer", "protocol", "terminal-closing"].includes(phase)
+  const isDetectionVisible = ["observer", "protocol", "terminal-closing"].includes(phase)
+  const isProtocolVisible = phase === "protocol" || phase === "terminal-closing"
+  const characterPhase = phase === "transferring" || phase === "posing" || phase === "completed"
+    ? phase
+    : "observer"
 
   useEffect(() => {
     return () => {
@@ -54,7 +61,7 @@ export default function HeroSection() {
     }
   }, [])
 
-  // observer　-> transferのフェーズだけ、タイマーで制御する必要がある。そのためのeffect
+  // 検知ログを読める短い間だけ待ってから、転送プロトコルの文字送りを始める。
   useEffect(() => {
     if (!canStartEncounter || phase !== "observer") return
 
@@ -105,47 +112,60 @@ export default function HeroSection() {
           <div
             className={`${style.wordmark} ${canStartEncounter ? style.wordmark_visible : ""}`}
             aria-hidden="true"
+            onAnimationEnd={(event) => {
+              if (event.target !== event.currentTarget || event.pseudoElement) return
+              setPhase((current) => current === "wordmark" ? "terminal-opening" : current)
+            }}
           >
             <span>J.</span>
             <span>K.</span>
           </div>
+          <div
+            className={`${style.transfer_console} ${
+              isConsoleVisible ? style.console_visible : ""
+            } ${phase === "terminal-opening" ? style.console_opening : ""} ${
+              phase === "terminal-closing" ? style.console_closing : ""
+            }`}
+            aria-hidden="true"
+            onAnimationEnd={(event) => {
+              if (event.target !== event.currentTarget || event.pseudoElement) return
+              setPhase((current) => {
+                if (current === "terminal-opening") return "observer"
+                if (current === "terminal-closing") return "transferring"
+                return current
+              })
+            }}
+          >
+            <p className={style.terminal_heading}>TRANSFER / 000</p>
+            <p className={`${style.detection_text} ${isDetectionVisible ? style.detection_visible : ""}`}>
+              <span className={style.prompt_symbol}>{">"}</span>
+              <span>OBSERVER DETECTED</span>
+            </p>
+            <p className={`${style.transfer_text} ${
+              isProtocolVisible ? style.transfer_text_visible : ""
+            }`}>
+              <span className={style.prompt_symbol}>{">"}</span>
+              <TypewriterText
+                text={TRANSFER_TEXT}
+                isVisible={isProtocolVisible}
+                animationDelay={getCharacterDelay(
+                  TRANSFER_TEXT,
+                  HERO_PHASE_DURATION.protocol
+                )}
+                displayCursor={true}
+                onAnimationEnd={() => {
+                  schedulePhaseTransition(
+                    "protocol",
+                    "terminal-closing",
+                    HERO_PHASE_INTERVAL.protocolToTerminalClosing
+                  )
+                }}
+              />
+            </p>
+          </div>
           <div className={style.tachie_area}>
-            <div
-              className={`${style.transfer_console} ${
-                canStartEncounter && (phase === "observer" || phase === "protocol")
-                  ? ""
-                  : style.transfer_console_hidden
-              }`}
-              aria-hidden="true"
-            >
-              <p className={style.detection_text}>
-                <span className={style.prompt_symbol}>{">"}</span>
-                <span>OBSERVER DETECTED</span>
-              </p>
-              <p className={`${style.transfer_text} ${
-                phase === "protocol" ? style.transfer_text_visible : ""
-              }`}>
-                <span className={style.prompt_symbol}>{">"}</span>
-                <TypewriterText
-                  text={TRANSFER_TEXT}
-                  isVisible={canStartEncounter && phase === "protocol"}
-                  animationDelay={getCharacterDelay(
-                    TRANSFER_TEXT,
-                    HERO_PHASE_DURATION.protocol
-                  )}
-                  displayCursor={true}
-                  onAnimationEnd={() => {
-                    schedulePhaseTransition(
-                      "protocol",
-                      "transferring",
-                      HERO_PHASE_INTERVAL.protocolToTransferring
-                    )
-                  }}
-                />
-              </p>
-            </div>
             <TachieImage
-              phase={phase}
+              phase={characterPhase}
               transferDuration={HERO_PHASE_DURATION.transferring}
               poseDuration={HERO_PHASE_DURATION.posing}
               onTransferEnd={() => {

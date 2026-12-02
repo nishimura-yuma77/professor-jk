@@ -23,6 +23,43 @@
   pointer-events: none;
 }
 
+.scroll_header {
+  position: fixed;
+  left: 0;
+
+  &::before,
+  .inner {
+    transition: transform 300ms ease-out, opacity 300ms ease-out, visibility 0s 300ms;
+  }
+}
+
+.header_hidden {
+  pointer-events: none;
+
+  &::before,
+  .inner {
+    transform: translateY(-100%);
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+  }
+}
+
+.header_visible {
+  &::before,
+  .inner {
+    transform: translateY(0);
+    opacity: 1;
+    visibility: visible;
+    transition-delay: 0s;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scroll_header::before,
+  .scroll_header .inner { transition: none; }
+}
+
 .inner {
   height: 100%;
   padding: 0.75rem;

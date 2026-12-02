@@ -3,7 +3,7 @@
 .hero_container {
   display: flex;
   flex-direction: column;
-  min-height: calc(100svh - var(--header-height));
+  min-height: 100svh;
   padding: 1.5rem 2rem;
   background: var(--color-background);
 }
@@ -54,7 +54,6 @@
   transform: translate(-50%, 1rem);
   pointer-events: none;
   user-select: none;
-  transition: opacity 400ms ease-out, transform 400ms ease-out;
 
   > span {
     text-shadow:
@@ -70,6 +69,7 @@
 .wordmark_visible {
   opacity: 1;
   transform: translate(-50%, 0);
+  animation: wordmark-arrive 400ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .tachie_area {
@@ -97,7 +97,7 @@
 .tachie_area::before {
   left: 52%;
   bottom: -5%;
-  width: 145%;
+  width: min(145%, 80vw);
   height: 16%;
   background: radial-gradient(ellipse, color-mix(in srgb, var(--color-text) 12%, transparent), transparent 72%);
 }
@@ -124,30 +124,48 @@
 .transfer_console {
   position: absolute;
   z-index: 2;
-  inset: 0;
+  top: 50%;
+  left: 55%;
+  width: min(23rem, calc(100% - 2rem));
   display: flex;
   flex-direction: column;
-  justify-content: center;
-  gap: 0.5rem;
+  gap: 0.75rem;
+  padding: 1.25rem;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
   color: var(--color-text);
   font-family: var(--font-family-mono);
-  font-size: 0.625rem;
+  font-size: 0.75rem;
+  line-height: 1.6;
+  opacity: 0;
+  visibility: hidden;
+  transform: translate(-50%, -50%);
   pointer-events: none;
+}
+
+.terminal_heading {
+  padding-bottom: 0.75rem;
+  margin-bottom: 0.125rem;
+  border-bottom: 1px solid var(--color-border);
+  color: var(--color-accent);
+  font-size: 0.625rem;
+  letter-spacing: 0.12em;
 }
 
 .detection_text,
 .transfer_text {
   display: flex;
   align-items: baseline;
-  width: fit-content;
-  padding: 0.25rem 0.5rem;
-  background: var(--color-background);
 }
 
 .prompt_symbol { padding-right: 0.5rem; color: var(--color-accent); }
+.detection_text { visibility: hidden; }
+.detection_visible { visibility: visible; }
 .transfer_text { visibility: hidden; }
 .transfer_text_visible { visibility: visible; }
-.transfer_console_hidden { visibility: hidden; }
+.console_visible { visibility: visible; opacity: 1; }
+.console_opening { animation: terminal-open 300ms ease-out both; }
+.console_closing { animation: terminal-close 200ms ease-in both; }
 
 .profile_copy {
   display: flex;
@@ -213,12 +231,27 @@
   to { opacity: 1; transform: translateY(0); }
 }
 
+@keyframes wordmark-arrive {
+  from { opacity: 0; transform: translate(-50%, 1rem); }
+  to { opacity: 1; transform: translate(-50%, 0); }
+}
+
+@keyframes terminal-open {
+  from { opacity: 0; transform: translate(-50%, calc(-50% + 0.5rem)); }
+  to { opacity: 1; transform: translate(-50%, -50%); }
+}
+
+@keyframes terminal-close {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
 @media (max-width: 599.98px) {
   .hero_container { padding: 1.25rem; }
   .profile_content { gap: 1.25rem; }
-  .key_visual { --visual-height: clamp(16rem, 67vw, 23rem); }
-  .wordmark { font-size: clamp(7rem, 30vw, 12rem); letter-spacing: -0.12em; }
-  .transfer_console { font-size: 0.5rem; }
+  .key_visual { --visual-height: clamp(18rem, 48svh, 26rem); }
+  .wordmark { gap: 0.1em; font-size: clamp(7rem, 40vw, 13rem); letter-spacing: -0.12em; }
+  .transfer_console { left: 50%; padding: 1rem; font-size: 0.625rem; }
   .profile_copy { gap: 0.75rem; }
   .chara_title { letter-spacing: 0.14em; }
   .headline { font-size: clamp(1.25rem, 5.2vw, 1.75rem); }
@@ -230,9 +263,16 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .wordmark { transition: none; transform: translateX(-50%); }
+  .wordmark_visible { animation-duration: 0.01ms; }
+  .console_opening { animation: terminal-fade-in 0.01ms both; }
+  .console_closing { animation-duration: 0.01ms; }
   .tachie_area::before, .tachie_area::after { transition: none; }
   .identity_visible, .slide_in { animation-duration: 0.01ms; }
+}
+
+@keyframes terminal-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
 // HeroActivity also uses this module.

@@ -13,6 +13,7 @@ import style from "@/styles/feature/Header.module.scss"
 import TypewriterText from "@/components/primitives/TypewriterText"
 import Logo from "@/components/ui/Logo"
 import useBodyScrollLock from "@/hooks/useBodyScrollLock"
+import useHeaderScrollVisibility from "@/hooks/useHeaderScrollVisibility"
 import { MENU_CHARACTER_DELAY_MS } from "@/const/animation"
 import { EXTERNAL_MENU, MENU } from "@/const/menu"
 
@@ -20,13 +21,18 @@ const menuItems = Object.values(MENU)
 const externalMenuItems = Object.values(EXTERNAL_MENU)
 type MenuPhase = "closed" | "background" | "terminal" | "typing" | "ready"
 
-export default function Header() {
+type HeaderProps = {
+  revealOnScroll?: boolean
+}
+
+export default function Header({ revealOnScroll = false }: HeaderProps) {
   const pathname = usePathname()
   const menuButtonRef = useRef<HTMLButtonElement>(null)
   const menuRef = useRef<HTMLElement>(null)
   const completedMenuItemsRef = useRef(new Set<string>())
   const [menuPhase, setMenuPhase] = useState<MenuPhase>("closed")
   const [hoveredMenuHref, setHoveredMenuHref] = useState<string | null>(null)
+  const [hasHeaderFocus, setHasHeaderFocus] = useState(false)
   const isMenuOpen = menuPhase !== "closed"
   const isTerminalVisible = menuPhase === "terminal"
     || menuPhase === "typing"
@@ -41,6 +47,8 @@ export default function Header() {
       : "EXEC"
 
   useBodyScrollLock(isMenuOpen)
+  const isScrollVisible = useHeaderScrollVisibility(revealOnScroll, isMenuOpen)
+  const isHeaderVisible = isScrollVisible || hasHeaderFocus
 
   const openMenu = () => {
     completedMenuItemsRef.current.clear()
@@ -132,7 +140,20 @@ export default function Header() {
   }
 
   return (
-    <header className={style.container} onKeyDown={handleHeaderKeyDown}>
+    <header
+      className={`${style.container} ${revealOnScroll ? style.scroll_header : ""} ${
+        isHeaderVisible ? style.header_visible : style.header_hidden
+      }`}
+      inert={!isHeaderVisible}
+      data-visible={isHeaderVisible}
+      onKeyDown={handleHeaderKeyDown}
+      onFocusCapture={() => setHasHeaderFocus(true)}
+      onBlurCapture={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+          setHasHeaderFocus(false)
+        }
+      }}
+    >
       <div className={style.inner}>
         <div className={style.logo_area}>
           <span className={style.bar} aria-hidden="true" />
@@ -167,7 +188,7 @@ export default function Header() {
             <span className={style.menu_command_cursor} />
           </span>
         </button>
-
+      </div>
         <nav
           ref={menuRef}
           id="main-menu"
@@ -278,7 +299,6 @@ export default function Header() {
             </div>
           </div>
         </nav>
-      </div>
     </header>
   )
 }
