@@ -3,6 +3,7 @@
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import {
+  useEffect,
   useRef,
   useState,
   type AnimationEvent,
@@ -14,6 +15,7 @@ import TypewriterText from "@/components/primitives/TypewriterText"
 import Logo from "@/components/ui/Logo"
 import useBodyScrollLock from "@/hooks/useBodyScrollLock"
 import useHeaderScrollVisibility from "@/hooks/useHeaderScrollVisibility"
+import useRevealReady from "@/hooks/useRevealReady"
 import { MENU_CHARACTER_DELAY_MS } from "@/const/animation"
 import { EXTERNAL_MENU, MENU } from "@/const/menu"
 
@@ -30,9 +32,11 @@ export default function Header({ revealOnScroll = false }: HeaderProps) {
   const menuButtonRef = useRef<HTMLButtonElement>(null)
   const menuRef = useRef<HTMLElement>(null)
   const completedMenuItemsRef = useRef(new Set<string>())
+  const focusRestoreFrameRef = useRef<number | null>(null)
   const [menuPhase, setMenuPhase] = useState<MenuPhase>("closed")
   const [hoveredMenuHref, setHoveredMenuHref] = useState<string | null>(null)
   const [hasHeaderFocus, setHasHeaderFocus] = useState(false)
+  const [isRestoringFocus, setIsRestoringFocus] = useState(false)
   const isMenuOpen = menuPhase !== "closed"
   const isTerminalVisible = menuPhase === "terminal"
     || menuPhase === "typing"
@@ -48,7 +52,16 @@ export default function Header({ revealOnScroll = false }: HeaderProps) {
 
   useBodyScrollLock(isMenuOpen)
   const isScrollVisible = useHeaderScrollVisibility(revealOnScroll, isMenuOpen)
-  const isHeaderVisible = isScrollVisible || hasHeaderFocus
+  const isHeaderRequested = isScrollVisible || hasHeaderFocus || isRestoringFocus
+  const isRevealReady = useRevealReady(isHeaderRequested, 300)
+  const isHeaderVisible = !revealOnScroll || isRevealReady
+  const isHeaderPrepared = revealOnScroll && isHeaderRequested && !isRevealReady
+
+  useEffect(() => () => {
+    if (focusRestoreFrameRef.current !== null) {
+      cancelAnimationFrame(focusRestoreFrameRef.current)
+    }
+  }, [])
 
   const openMenu = () => {
     completedMenuItemsRef.current.clear()
@@ -64,7 +77,13 @@ export default function Header({ revealOnScroll = false }: HeaderProps) {
     setHoveredMenuHref(null)
     setMenuPhase("closed")
     if (restoreFocus) {
-      requestAnimationFrame(() => menuButtonRef.current?.focus())
+      // navを閉じた瞬間のblurで、戻り先のヘッダーまでinertにしない。
+      setIsRestoringFocus(true)
+      focusRestoreFrameRef.current = requestAnimationFrame(() => {
+        menuButtonRef.current?.focus()
+        setIsRestoringFocus(false)
+        focusRestoreFrameRef.current = null
+      })
     }
   }
 
@@ -142,10 +161,11 @@ export default function Header({ revealOnScroll = false }: HeaderProps) {
   return (
     <header
       className={`${style.container} ${revealOnScroll ? style.scroll_header : ""} ${
-        isHeaderVisible ? style.header_visible : style.header_hidden
+        isHeaderVisible ? style.header_visible : isHeaderPrepared ? style.header_prepared : style.header_hidden
       }`}
       inert={!isHeaderVisible}
       data-visible={isHeaderVisible}
+      data-reveal-state={isHeaderVisible ? "visible" : isHeaderPrepared ? "prepared" : "hidden"}
       onKeyDown={handleHeaderKeyDown}
       onFocusCapture={() => setHasHeaderFocus(true)}
       onBlurCapture={(event) => {

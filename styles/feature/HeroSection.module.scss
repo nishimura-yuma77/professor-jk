@@ -50,17 +50,21 @@
   font-weight: var(--font-weight-bold);
   line-height: 0.85;
   letter-spacing: -0.1em;
-  opacity: 0;
+  // 初回の文字描画をフェード開始前に促す（視覚上は透明）。
+  opacity: 0.001;
   transform: translate(-50%, 1rem);
   pointer-events: none;
   user-select: none;
+  will-change: opacity, transform;
+  transition: transform 550ms cubic-bezier(0.16, 1, 0.3, 1);
 
   > span {
+    // 大きな文字のぼかしを毎フレーム描かず、輪郭のある影で奥行きを保つ。
     text-shadow:
       0.003em 0.004em 0 color-mix(in srgb, var(--color-accent) 45%, var(--color-background)),
       0.006em 0.009em 0 color-mix(in srgb, var(--color-accent) 32%, var(--color-background)),
       0.01em 0.014em 0 color-mix(in srgb, var(--color-accent) 22%, var(--color-background)),
-      0.03em 0.045em 0.04em color-mix(in srgb, var(--color-background) 30%, black);
+      0.03em 0.045em 0 color-mix(in srgb, var(--color-background) 30%, black);
   }
 
   > span:last-child { padding-right: 0.1em; }
@@ -69,7 +73,7 @@
 .wordmark_visible {
   opacity: 1;
   transform: translate(-50%, 0);
-  animation: wordmark-arrive 400ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: wordmark-fade 550ms linear both;
 }
 
 .tachie_area {
@@ -231,9 +235,9 @@
   to { opacity: 1; transform: translateY(0); }
 }
 
-@keyframes wordmark-arrive {
-  from { opacity: 0; transform: translate(-50%, 1rem); }
-  to { opacity: 1; transform: translate(-50%, 0); }
+@keyframes wordmark-fade {
+  from { opacity: 0.001; }
+  to { opacity: 1; }
 }
 
 @keyframes terminal-open {
@@ -263,6 +267,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .wordmark { transition: none; }
   .wordmark_visible { animation-duration: 0.01ms; }
   .console_opening { animation: terminal-fade-in 0.01ms both; }
   .console_closing { animation-duration: 0.01ms; }

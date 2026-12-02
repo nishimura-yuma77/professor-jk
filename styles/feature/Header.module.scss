@@ -27,9 +27,30 @@
   position: fixed;
   left: 0;
 
+  &::before {
+    // スクロール中の背面ぼかしを避け、背景もchromeと一緒に合成する。
+    background-color: var(--color-surface);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
   &::before,
   .inner {
-    transition: transform 300ms ease-out, opacity 300ms ease-out, visibility 0s 300ms;
+    will-change: transform, opacity;
+    transition: transform 300ms ease-out, opacity 300ms linear, visibility 0s 300ms;
+  }
+}
+
+.header_prepared {
+  pointer-events: none;
+
+  &::before,
+  .inner {
+    transform: translateY(-100%);
+    opacity: 0.001;
+    visibility: visible;
+    pointer-events: none;
+    transition: none;
   }
 }
 

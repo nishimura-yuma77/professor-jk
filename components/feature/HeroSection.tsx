@@ -8,6 +8,7 @@ import TypewriterText from "@/components/primitives/TypewriterText";
 import { useEffect, useRef, useState } from "react";
 import { PROFILE_FLAVOR_TEXT } from "@/const/profile"
 import { usePageTransitionReady } from "@/components/providers/PageTransitionProvider"
+import useRevealReady from "@/hooks/useRevealReady"
 
 const TRANSFER_TEXT = "START TRANSFER PROTOCOL..."
 
@@ -44,6 +45,7 @@ export default function HeroSection() {
   const [contentPhase, setContentPhase] = useState<ContentPhase>("headline")
   const transitionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const canStartEncounter = isVisible && isPageTransitionReady
+  const isWordmarkReady = useRevealReady(canStartEncounter)
   const isHeadlineVisible = phase === "completed"
   const isDescriptionVisible = isHeadlineVisible && contentPhase !== "headline"
   const isConsoleVisible = ["terminal-opening", "observer", "protocol", "terminal-closing"].includes(phase)
@@ -110,7 +112,7 @@ export default function HeroSection() {
       <div className={style.profile_content} data-phase={phase}>
         <div className={style.key_visual}>
           <div
-            className={`${style.wordmark} ${canStartEncounter ? style.wordmark_visible : ""}`}
+            className={`${style.wordmark} ${isWordmarkReady ? style.wordmark_visible : ""}`}
             aria-hidden="true"
             onAnimationEnd={(event) => {
               if (event.target !== event.currentTarget || event.pseudoElement) return
