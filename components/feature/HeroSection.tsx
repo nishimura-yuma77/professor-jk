@@ -5,7 +5,6 @@ import style from "@/styles/feature/HeroSection.module.scss"
 import YoutubeIcon from "@/components/primitives/YoutubeIcon";
 import XTwitterIcon from "@/components/primitives/XTwitterIcon";
 import ArrowIcon from "@/components/primitives/ArrowIcon";
-import ActiveBadge from "@/components/ui/ActiveBadge";
 import TachieImage from "@/components/ui/TachieImage";
 import useIntersectionObserver from "@/hooks/useIntersectionObserver";
 import TypewriterText from "@/components/primitives/TypewriterText";
@@ -107,99 +106,76 @@ export default function HeroSection() {
       className={style.hero_container}
       sectionClassName={style.hero_section}
     >
-      <div className={`${style.profile_content} ${
-        phase === "completed" ? style.encounter_complete : ""
-      }`}>
-        <div className={style.tachie_area}>
-          <div className={style.subject_frame} aria-hidden="true">
-            <span className={style.subject_label}>PROF. J.K.</span>
-            <span className={style.subject_caption}>EXPERIMENT / 000</span>
-          </div>
+      <div className={style.profile_content} data-phase={phase}>
+        <div className={style.key_visual}>
           <div
-            className={`${style.transfer_console} ${
-               canStartEncounter && (phase === "observer" || phase === "protocol")
-                ? ""
-                : style.transfer_console_hidden
-            }`}
+            className={`${style.wordmark} ${canStartEncounter ? style.wordmark_visible : ""}`}
             aria-hidden="true"
           >
-            <p className={style.detection_text}>
-              <span className={style.prompt_symbol}>{">"}</span>
-              <span>OBSERVER DETECTED</span>
-            </p>
-            <p className={`${style.transfer_text} ${
-              phase === "protocol" ? style.transfer_text_visible : ""
-            }`}>
-              <span className={style.prompt_symbol}>{">"}</span>
-              <TypewriterText
-                text={TRANSFER_TEXT}
-                 isVisible={canStartEncounter && phase === "protocol"}
-                animationDelay={getCharacterDelay(
-                  TRANSFER_TEXT,
-                  HERO_PHASE_DURATION.protocol
-                )}
-                displayCursor={true}
-                onAnimationEnd={() => {
-                  schedulePhaseTransition(
-                    "protocol",
-                    "transferring",
-                    HERO_PHASE_INTERVAL.protocolToTransferring
-                  )
-                }}
-              />
-            </p>
+            <span>J.</span>
+            <span>K.</span>
           </div>
-          <TachieImage
-            phase={phase}
-            transferDuration={HERO_PHASE_DURATION.transferring}
-            poseDuration={HERO_PHASE_DURATION.posing}
-            onTransferEnd={() => {
-              schedulePhaseTransition(
-                "transferring",
-                "posing",
-                HERO_PHASE_INTERVAL.transferringToPosing
-              )
-            }}
-            onPoseEnd={() => {
-              schedulePhaseTransition(
-                "posing",
-                "completed",
-                HERO_PHASE_INTERVAL.posingToCompleted
-              )
-            }}
-          />
+          <div className={style.tachie_area}>
+            <div
+              className={`${style.transfer_console} ${
+                canStartEncounter && (phase === "observer" || phase === "protocol")
+                  ? ""
+                  : style.transfer_console_hidden
+              }`}
+              aria-hidden="true"
+            >
+              <p className={style.detection_text}>
+                <span className={style.prompt_symbol}>{">"}</span>
+                <span>OBSERVER DETECTED</span>
+              </p>
+              <p className={`${style.transfer_text} ${
+                phase === "protocol" ? style.transfer_text_visible : ""
+              }`}>
+                <span className={style.prompt_symbol}>{">"}</span>
+                <TypewriterText
+                  text={TRANSFER_TEXT}
+                  isVisible={canStartEncounter && phase === "protocol"}
+                  animationDelay={getCharacterDelay(
+                    TRANSFER_TEXT,
+                    HERO_PHASE_DURATION.protocol
+                  )}
+                  displayCursor={true}
+                  onAnimationEnd={() => {
+                    schedulePhaseTransition(
+                      "protocol",
+                      "transferring",
+                      HERO_PHASE_INTERVAL.protocolToTransferring
+                    )
+                  }}
+                />
+              </p>
+            </div>
+            <TachieImage
+              phase={phase}
+              transferDuration={HERO_PHASE_DURATION.transferring}
+              poseDuration={HERO_PHASE_DURATION.posing}
+              onTransferEnd={() => {
+                schedulePhaseTransition(
+                  "transferring",
+                  "posing",
+                  HERO_PHASE_INTERVAL.transferringToPosing
+                )
+              }}
+              onPoseEnd={() => {
+                schedulePhaseTransition(
+                  "posing",
+                  "completed",
+                  HERO_PHASE_INTERVAL.posingToCompleted
+                )
+              }}
+            />
+          </div>
         </div>
         <div className={style.profile_copy} inert={phase !== "completed"}>
           <div className={`${style.identity_header} ${
             isHeadlineVisible ? style.identity_visible : ""
           }`}>
-            <div className={style.name_area}>
-              <div className={style.name_row}>
-                <p className={style.chara_name}>J.K.</p>
-                <ActiveBadge isOnline={phase === "completed"} />
-              </div>
-              <p className={style.chara_title}>WEB ENGINEER / CREATOR</p>
-            </div>
-            <nav className={style.channels} aria-label="J.K.のSNS">
-              <a
-                href={YOUTUBE_LINK}
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label="YouTubeで活動を見る（新しいタブで開く）"
-                title="YouTube"
-              >
-                <YoutubeIcon aria-hidden="true" />
-              </a>
-              <a
-                href={XTWITTER_LINK}
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label="Xで活動を見る（新しいタブで開く）"
-                title="X"
-              >
-                <XTwitterIcon aria-hidden="true" />
-              </a>
-            </nav>
+            <p className={style.chara_title}>WEB ENGINEER / CREATOR</p>
           </div>
           <div className={style.message_area}>
             <h1
@@ -226,12 +202,32 @@ export default function HeroSection() {
             <nav className={style.actions} aria-label="ラボを探索する">
               <Link href="/works" className={style.primary_action}>
                 <span>実務経験を見る</span>
-                <ArrowIcon className={style.action_icon} />
+                <ArrowIcon direction="right" className={style.action_icon} />
               </Link>
               <Link href="/experiments" className={style.secondary_action}>
                 <span>実験・制作物を見る</span>
                 <ArrowIcon direction="right" className={style.action_icon} />
               </Link>
+            </nav>
+            <nav className={style.channels} aria-label="J.K.のSNS">
+              <a
+                href={YOUTUBE_LINK}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="YouTubeで活動を見る（新しいタブで開く）"
+              >
+                <YoutubeIcon aria-hidden="true" />
+                <span>YouTube</span>
+              </a>
+              <a
+                href={XTWITTER_LINK}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="Xで活動を見る（新しいタブで開く）"
+              >
+                <XTwitterIcon aria-hidden="true" />
+                <span>X / Twitter</span>
+              </a>
             </nav>
           </div>
         </div>
