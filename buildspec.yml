@@ -26,5 +26,10 @@ phases:
     commands:
       - aws lambda update-function-code --function-name $LAMBDA_FUNCTION_NAME --zip-file fileb://backend/api-professor-jk/build/function.zip
       - aws lambda wait function-updated --function-name $LAMBDA_FUNCTION_NAME
-      - aws s3 sync out/ s3://$S3_BUCKET_NAME --delete
+      # ハッシュ付きアセットは先に公開し、旧HTMLから参照される分も残す。
+      - aws s3 sync out/_next/static/ s3://$S3_BUCKET_NAME/_next/static/
+      # 並行ビルドでは同サイズ・古いmtimeのHTMLをsyncが飛ばすため、必ず上書きする。
+      - aws s3 cp out/ s3://$S3_BUCKET_NAME/ --recursive --exclude "_next/static/*"
+      # 削除済みページ等を片づける。旧アセットは削除対象から除外する。
+      - aws s3 sync out/ s3://$S3_BUCKET_NAME/ --delete --exclude "_next/static/*"
       - aws cloudfront create-invalidation --distribution-id $CLOUDFRONT_DISTRIBUTION_ID --paths "/*"
