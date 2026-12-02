@@ -56,6 +56,14 @@
   user-select: none;
   transition: opacity 400ms ease-out, transform 400ms ease-out;
 
+  > span {
+    text-shadow:
+      0.003em 0.004em 0 color-mix(in srgb, var(--color-accent) 45%, var(--color-background)),
+      0.006em 0.009em 0 color-mix(in srgb, var(--color-accent) 32%, var(--color-background)),
+      0.01em 0.014em 0 color-mix(in srgb, var(--color-accent) 22%, var(--color-background)),
+      0.03em 0.045em 0.04em color-mix(in srgb, var(--color-background) 30%, black);
+  }
+
   > span:last-child { padding-right: 0.1em; }
 }
 
@@ -66,10 +74,45 @@
 
 .tachie_area {
   position: absolute;
+  isolation: isolate;
   bottom: 0;
   left: 55%;
   width: calc(var(--visual-height) * 0.68421);
   transform: translateX(-50%);
+}
+
+// 足が転送されてから、床の明暗と接地影を一緒に定着させる。
+.tachie_area::before,
+.tachie_area::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  border-radius: 50%;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateX(-50%);
+  transition: opacity 300ms ease-out;
+}
+
+.tachie_area::before {
+  left: 52%;
+  bottom: -8%;
+  width: 145%;
+  height: 16%;
+  background: radial-gradient(ellipse, color-mix(in srgb, var(--color-text) 12%, transparent), transparent 72%);
+}
+
+.tachie_area::after {
+  left: 58%;
+  bottom: -3%;
+  width: 75%;
+  height: 6%;
+  background: radial-gradient(ellipse at 40% 45%, black 8%, color-mix(in srgb, black 75%, transparent) 32%, transparent 72%);
+}
+
+.profile_content:is([data-phase="posing"], [data-phase="completed"]) .tachie_area {
+  &::before,
+  &::after { opacity: 1; }
 }
 
 .transfer_console {
@@ -182,6 +225,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .wordmark { transition: none; transform: translateX(-50%); }
+  .tachie_area::before, .tachie_area::after { transition: none; }
   .identity_visible, .slide_in { animation-duration: 0.01ms; }
 }
 
