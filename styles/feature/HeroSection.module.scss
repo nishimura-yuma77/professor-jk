@@ -96,18 +96,24 @@
 
 .tachie_area::before {
   left: 52%;
-  bottom: -8%;
+  bottom: -5%;
   width: 145%;
   height: 16%;
   background: radial-gradient(ellipse, color-mix(in srgb, var(--color-text) 12%, transparent), transparent 72%);
 }
 
 .tachie_area::after {
-  left: 58%;
-  bottom: -3%;
-  width: 75%;
-  height: 6%;
-  background: radial-gradient(ellipse at 40% 45%, black 8%, color-mix(in srgb, black 75%, transparent) 32%, transparent 72%);
+  inset: 0;
+  border-radius: 0;
+  transform: none;
+  // 832×1216の立ち絵の靴底に合わせる。左かかと(420, 1160)、右足(580, 1206)。
+  // 濃い部分を靴底へ重ね、左右で異なる接地の高さを保つ。
+  background:
+    radial-gradient(ellipse 7% 0.9% at 50.5% 95.4%, black 25%, transparent),
+    radial-gradient(ellipse 13% 1.1% at 38% 97.7%, black 30%, transparent),
+    radial-gradient(ellipse 9.5% 0.9% at 69.5% 99.1%, black 35%, transparent),
+    radial-gradient(ellipse 20% 2.1% at 43% 96.8%, color-mix(in srgb, black 55%, transparent), transparent),
+    radial-gradient(ellipse 14% 1.2% at 69% 98.8%, color-mix(in srgb, black 50%, transparent), transparent);
 }
 
 .profile_content:is([data-phase="posing"], [data-phase="completed"]) .tachie_area {
