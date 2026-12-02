@@ -2,16 +2,11 @@
 
 import SectionContainer from "@/components/primitives/SectionContainer";
 import style from "@/styles/feature/HeroSection.module.scss"
-import YoutubeIcon from "@/components/primitives/YoutubeIcon";
-import XTwitterIcon from "@/components/primitives/XTwitterIcon";
-import ArrowIcon from "@/components/primitives/ArrowIcon";
 import TachieImage from "@/components/ui/TachieImage";
 import useIntersectionObserver from "@/hooks/useIntersectionObserver";
 import TypewriterText from "@/components/primitives/TypewriterText";
-import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { PROFILE_FLAVOR_TEXT } from "@/const/profile"
-import { XTWITTER_LINK, YOUTUBE_LINK } from "@/const/constants"
 import { usePageTransitionReady } from "@/components/providers/PageTransitionProvider"
 
 const TRANSFER_TEXT = "START TRANSFER PROTOCOL..."
@@ -50,7 +45,6 @@ export default function HeroSection() {
   const canStartEncounter = isVisible && isPageTransitionReady
   const isHeadlineVisible = phase === "completed"
   const isDescriptionVisible = isHeadlineVisible && contentPhase !== "headline"
-  const areActionsVisible = phase === "completed"
 
   useEffect(() => {
     return () => {
@@ -194,41 +188,6 @@ export default function HeroSection() {
             >
               <p className={style.flavor_text}>{PROFILE_FLAVOR_TEXT}</p>
             </div>
-          </div>
-          <div
-            className={`${style.visitor_guide} ${areActionsVisible ? style.actions_visible : ""}`}
-            inert={!areActionsVisible}
-          >
-            <nav className={style.actions} aria-label="ラボを探索する">
-              <Link href="/works" className={style.primary_action}>
-                <span>実務経験を見る</span>
-                <ArrowIcon direction="right" className={style.action_icon} />
-              </Link>
-              <Link href="/experiments" className={style.secondary_action}>
-                <span>実験・制作物を見る</span>
-                <ArrowIcon direction="right" className={style.action_icon} />
-              </Link>
-            </nav>
-            <nav className={style.channels} aria-label="J.K.のSNS">
-              <a
-                href={YOUTUBE_LINK}
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label="YouTubeで活動を見る（新しいタブで開く）"
-              >
-                <YoutubeIcon aria-hidden="true" />
-                <span>YouTube</span>
-              </a>
-              <a
-                href={XTWITTER_LINK}
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label="Xで活動を見る（新しいタブで開く）"
-              >
-                <XTwitterIcon aria-hidden="true" />
-                <span>X / Twitter</span>
-              </a>
-            </nav>
           </div>
         </div>
       </div>
