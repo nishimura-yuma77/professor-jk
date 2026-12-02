@@ -10,6 +10,8 @@ resource "aws_codebuild_project" "site" {
   name         = "professor-jk-build"
   description  = "Build and deploy professor-jk"
   service_role = aws_iam_role.codebuild.arn
+  // mainへの連続pushで公開処理が競合しないよう、ビルドを直列化する。
+  concurrent_build_limit = 1
 
   // codebuild自身のartifact保存機能は使わない
   artifacts {

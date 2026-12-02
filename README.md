@@ -177,6 +177,10 @@ def test_validate_payload_メールアドレスが不正ならエラーを返す
 
 AWS CodeBuildでフロントエンドとバックエンドを一緒にビルドしています。静的ファイルはS3へ同期してCloudFrontから配信し、Pythonソースと依存パッケージはzip化してLambdaへデプロイします。
 
+`main`へのpush（PRのマージを含む）で`professor-jk-build`が自動起動します。公開時はハッシュ付きの`_next/static/`を先にアップロードし、旧HTMLが参照するアセットも保持します。その後、HTML等を毎回上書きし、`_next/static/`以外の不要ファイルを削除してCloudFrontのキャッシュを無効化します。同サイズのHTMLでもビルド時刻によって更新が省略されないよう、公開には`sync`だけでなく`cp`を使用しています。
+
+CodeBuildの同時実行数はTerraformで1に制限します。この設定を既存環境へ反映するには`terraform apply`が必要です。ビルド履歴とログはAWS CodeBuildコンソールの`professor-jk-build`から確認できます。
+
 独自ドメイン、TLS証明書、配信基盤などのAWSリソースは、`terraform/`内のTerraform定義で管理しています。初期化とstate管理については、[terraform/README.md](./terraform/README.md)を参照してください。
 
 Next.jsを用いてStatic Site Generationを採用しており、将来的にはビルドプロセスに外部のデータ(Youtubeやブログ記事など)を取り込めるように修正する予定です。
