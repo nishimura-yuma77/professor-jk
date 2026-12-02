@@ -496,14 +496,15 @@
 
 @media screen and (min-width: breakpoint.$breakpoint-pc) {
   .hero_container {
-    min-height: auto;
-    padding: 1.5rem 2rem 2rem;
+    min-height: calc(100svh - var(--header-height));
+    padding: 1.5rem 2rem;
     background: var(--color-background);
   }
 
   .profile_content {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     grid-template-areas: "character copy";
+    align-self: center;
     align-content: center;
     gap: 1.25rem 2rem;
     padding-block: 1rem;
