@@ -34,7 +34,7 @@ function handleVisibilityChange() {
   scheduleFrame()
 }
 
-// 演出全体で一つの時計を使う。処理落ちした時間を一度に取り戻さない。
+// 手動で進める演出の時計を共有する。処理落ちした時間を一度に取り戻さない。
 export function subscribeToAnimationFrames(listener: FrameListener) {
   if (listeners.size === 0) {
     document.addEventListener("visibilitychange", handleVisibilityChange)
@@ -71,6 +71,61 @@ export function runFrameStep(duration: number, update: (time: number) => void, c
 
 type VisualState = { opacity: string | number; transform: string }
 
+function createVisualAnimations(
+  element: HTMLElement,
+  from: VisualState,
+  to: VisualState,
+  duration: number,
+) {
+  return [
+    element.animate([{ opacity: from.opacity }, { opacity: to.opacity }], {
+      duration, easing: "linear", fill: "both",
+    }),
+    element.animate([{ transform: from.transform }, { transform: to.transform }], {
+      duration, easing: "cubic-bezier(0.16, 1, 0.3, 1)", fill: "both",
+    }),
+  ]
+}
+
+// 通常再生ではブラウザーが時間を進める。名前のフェードは手動シークしない。
+export function playNativeVisual(
+  element: HTMLElement,
+  from: VisualState,
+  to: VisualState,
+  duration: number,
+  complete: () => void = () => {},
+) {
+  const motion = window.matchMedia("(prefers-reduced-motion: reduce)")
+  const animations = createVisualAnimations(element, from, to, motion.matches ? 1 : duration)
+  let active = true
+  const reduceMotion = () => {
+    if (motion.matches) animations.forEach((animation) => animation.finish())
+  }
+  motion.addEventListener("change", reduceMotion)
+
+  const cancel = () => {
+    if (!active) return
+    active = false
+    motion.removeEventListener("change", reduceMotion)
+    const current = getComputedStyle(element)
+    element.style.opacity = current.opacity
+    element.style.transform = current.transform
+    animations.forEach((animation) => animation.cancel())
+  }
+
+  void Promise.all(animations.map((animation) => animation.finished)).then(() => {
+    if (!active) return
+    active = false
+    motion.removeEventListener("change", reduceMotion)
+    element.style.opacity = String(to.opacity)
+    element.style.transform = to.transform
+    animations.forEach((animation) => animation.cancel())
+    complete()
+  }, cancel)
+
+  return cancel
+}
+
 // DOMの描画値だけを更新し、フレームごとのReact更新は行わない。
 export function animateVisual(
   element: HTMLElement,
@@ -79,14 +134,7 @@ export function animateVisual(
   duration: number,
   complete: () => void = () => {},
 ) {
-  const animations = [
-    element.animate([{ opacity: from.opacity }, { opacity: to.opacity }], {
-      duration, easing: "linear", fill: "both",
-    }),
-    element.animate([{ transform: from.transform }, { transform: to.transform }], {
-      duration, easing: "cubic-bezier(0.16, 1, 0.3, 1)", fill: "both",
-    }),
-  ]
+  const animations = createVisualAnimations(element, from, to, duration)
   animations.forEach((animation) => animation.pause())
   let finished = false
   const stop = runFrameStep(duration, (time) => {

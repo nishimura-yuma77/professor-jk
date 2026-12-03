@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useLayoutEffect, useReducer, useRef } from "react"
-import { animateVisual, runFrameStep } from "@/lib/animationFrame"
+import { animateVisual, playNativeVisual, runFrameStep } from "@/lib/animationFrame"
 
 export const HERO_MOTION = {
   wordmark: 550,
@@ -51,7 +51,7 @@ export default function useHeroSequence(enabled: boolean) {
     const hold = (duration: number) => runFrameStep(duration, () => {}, advance)
 
     if (state.phase === "wordmark" && wordmarkRef.current) {
-      return animateVisual(wordmarkRef.current,
+      return playNativeVisual(wordmarkRef.current,
         { opacity: 0, transform: "translate(-50%, 1rem)" },
         { opacity: 1, transform: "translate(-50%, 0)" }, HERO_MOTION.wordmark, advance)
     }

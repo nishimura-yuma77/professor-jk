@@ -1,20 +1,24 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { runFrameStep, subscribeToAnimationFrames } from "../lib/animationFrame.ts"
+import { playNativeVisual, runFrameStep, subscribeToAnimationFrames } from "../lib/animationFrame.ts"
 
 function environment(reducedMotion = false) {
-  const original = Object.fromEntries(["window", "document", "requestAnimationFrame", "cancelAnimationFrame"].map(key => [key, globalThis[key]]))
+  const original = Object.fromEntries(["window", "document", "requestAnimationFrame", "cancelAnimationFrame", "getComputedStyle"].map(key => [key, globalThis[key]]))
   const document = new EventTarget()
   document.hidden = false
   const frames = new Map()
   let id = 0
   globalThis.document = document
-  globalThis.window = { matchMedia: () => ({ matches: reducedMotion }) }
+  const motion = new EventTarget()
+  motion.matches = reducedMotion
+  globalThis.window = { matchMedia: () => motion }
+  globalThis.getComputedStyle = element => element.style
   globalThis.requestAnimationFrame = callback => { frames.set(++id, callback); return id }
   globalThis.cancelAnimationFrame = frame => frames.delete(frame)
 
   return {
     frames,
+    motion,
     frame(time) {
       const batch = [...frames.values()]
       frames.clear()
@@ -122,5 +126,111 @@ test("Reduced Motionでは最初のフレームで最終状態に進む", () => 
     assert.deepEqual(values, [0, 550])
     assert.equal(completed, 1)
     assert.equal(env.frames.size, 0)
+  } finally { stop(); env.restore() }
+})
+
+function nativeElement() {
+  const records = []
+  const element = {
+    style: { opacity: "0.35", transform: "translateY(3px)" },
+    animate(keyframes, options) {
+      let resolve, reject
+      const record = { keyframes, options, pauses: 0, seeks: 0, cancels: 0, finishes: 0 }
+      const animation = {
+        finished: new Promise((done, fail) => { resolve = done; reject = fail }),
+        pause() { record.pauses++ },
+        set currentTime(value) { record.seeks++; record.time = value },
+        finish() { record.finishes++; resolve() },
+        cancel() { record.cancels++; reject(new DOMException("Cancelled", "AbortError")) },
+      }
+      records.push({ ...record, animation, record })
+      return animation
+    },
+  }
+  return { element, records }
+}
+
+const settle = () => new Promise(resolve => setImmediate(resolve))
+const from = { opacity: 0, transform: "translateY(16px)" }
+const to = { opacity: 1, transform: "translateY(0)" }
+
+test("通常再生はpauseや時刻書き込みをせず、両アニメーションの完了を一度だけ通知する", async () => {
+  const env = environment()
+  const { element, records } = nativeElement()
+  let completed = 0
+  const stop = playNativeVisual(element, from, to, 550, () => completed++)
+  try {
+    assert.equal(env.frames.size, 0)
+    assert(records.every(({ record }) => record.pauses === 0 && record.seeks === 0))
+    records[0].animation.finish()
+    await settle()
+    assert.equal(completed, 0)
+    records[1].animation.finish()
+    await settle()
+    assert.equal(completed, 1)
+    assert.deepEqual(element.style, { opacity: "1", transform: to.transform })
+    stop()
+    assert.equal(completed, 1)
+    assert(records.every(({ record }) => record.cancels === 1))
+  } finally { stop(); env.restore() }
+})
+
+test("通常再生を中断した後に古い完了通知が次の演出を進めない", async () => {
+  const env = environment()
+  const { element, records } = nativeElement()
+  let completed = 0
+  const stop = playNativeVisual(element, from, to, 550, () => completed++)
+  try {
+    stop()
+    records.forEach(({ animation }) => animation.finish())
+    await settle()
+    assert.equal(completed, 0)
+    assert.equal(element.style.opacity, "0.35")
+  } finally { stop(); env.restore() }
+})
+
+test("通常再生もReduced Motionの設定では短い時間に抑える", async () => {
+  const env = environment(true)
+  const { element, records } = nativeElement()
+  let completed = 0
+  const stop = playNativeVisual(element, from, to, 550, () => completed++)
+  try {
+    assert(records.every(({ options }) => options.duration <= 16))
+    records.forEach(({ animation }) => animation.finish())
+    await settle()
+    assert.equal(completed, 1)
+  } finally { stop(); env.restore() }
+})
+
+test("片方の通常再生が中断されたら残りも止め、listenerと完了通知を残さない", async () => {
+  const env = environment()
+  const { element, records } = nativeElement()
+  let completed = 0
+  const stop = playNativeVisual(element, from, to, 550, () => completed++)
+  try {
+    records[0].animation.cancel()
+    await settle()
+    assert.equal(records[1].record.cancels, 1)
+    stop()
+    env.motion.matches = true
+    env.motion.dispatchEvent(new Event("change"))
+    await settle()
+    assert.equal(records[1].record.cancels, 1)
+    assert(records.every(({ record }) => record.finishes === 0))
+    assert.equal(completed, 0)
+  } finally { stop(); env.restore() }
+})
+
+test("通常再生の途中でReduced Motionを有効にすると最終状態へ進む", async () => {
+  const env = environment()
+  const { element } = nativeElement()
+  let completed = 0
+  const stop = playNativeVisual(element, from, to, 550, () => completed++)
+  try {
+    env.motion.matches = true
+    env.motion.dispatchEvent(new Event("change"))
+    await settle()
+    assert.equal(completed, 1)
+    assert.equal(element.style.opacity, "1")
   } finally { stop(); env.restore() }
 })
