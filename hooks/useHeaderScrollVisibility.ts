@@ -1,12 +1,13 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 
 const SHOW_AT = 64
 const HIDE_AT = 16
 
 export default function useHeaderScrollVisibility(enabled: boolean, isMenuOpen: boolean) {
   const [isPastTop, setIsPastTop] = useState(false)
+  const lastVisibilityRef = useRef(false)
 
   useEffect(() => {
     if (!enabled || isMenuOpen) return
@@ -15,11 +16,14 @@ export default function useHeaderScrollVisibility(enabled: boolean, isMenuOpen: 
       // メニューやページ遷移のスクロールロック中は、仮のscrollYを使わない。
       if (document.body.style.position === "fixed") return
 
-      setIsPastTop((current) => {
-        if (window.scrollY >= SHOW_AT) return true
-        if (window.scrollY <= HIDE_AT) return false
-        return current
-      })
+      const next = window.scrollY >= SHOW_AT
+        ? true
+        : window.scrollY <= HIDE_AT ? false : lastVisibilityRef.current
+      // 閾値を越えた時だけReactを更新し、全scrollイベントを更新キューへ積まない。
+      if (next !== lastVisibilityRef.current) {
+        lastVisibilityRef.current = next
+        setIsPastTop(next)
+      }
     }
 
     const initialFrame = requestAnimationFrame(updateVisibility)

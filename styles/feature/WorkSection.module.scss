@@ -11,10 +11,6 @@
   visibility: hidden;
   transform: translateY(0.75rem);
   will-change: opacity, transform;
-  transition:
-    opacity 400ms linear,
-    transform 400ms ease,
-    visibility 0s 400ms;
 }
 
 .record_console {
@@ -87,20 +83,8 @@
   }
 }
 
-.content_prepared {
-  // 完全透明で初回描画が省かれる場合に備え、見分けられない透明度で準備する。
-  opacity: 0.001;
-  visibility: visible;
-  transition: none;
-}
-
 .content_visible {
   opacity: 1;
   visibility: visible;
   transform: none;
-  transition-delay: 0s;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .content { transform: none; transition: none; }
 }

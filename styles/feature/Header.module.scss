@@ -28,29 +28,12 @@
   left: 0;
 
   &::before {
-    // スクロール中の背面ぼかしを避け、背景もchromeと一緒に合成する。
+    display: none;
+  }
+
+  .inner {
     background-color: var(--color-surface);
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-  }
-
-  &::before,
-  .inner {
     will-change: transform, opacity;
-    transition: transform 300ms ease-out, opacity 300ms linear, visibility 0s 300ms;
-  }
-}
-
-.header_prepared {
-  pointer-events: none;
-
-  &::before,
-  .inner {
-    transform: translateY(-100%);
-    opacity: 0.001;
-    visibility: visible;
-    pointer-events: none;
-    transition: none;
   }
 }
 
@@ -72,13 +55,7 @@
     transform: translateY(0);
     opacity: 1;
     visibility: visible;
-    transition-delay: 0s;
   }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .scroll_header::before,
-  .scroll_header .inner { transition: none; }
 }
 
 .inner {

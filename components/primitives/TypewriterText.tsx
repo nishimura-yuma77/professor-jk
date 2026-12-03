@@ -1,6 +1,7 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useEffectEvent, useRef } from "react"
+import { subscribeToAnimationFrames } from "@/lib/animationFrame"
 import style from "@/styles/primitives/TypewriterText.module.scss"
 
 type TypewriterTextProps = {
@@ -13,19 +14,8 @@ type TypewriterTextProps = {
   displayCursor?: boolean
 }
 
-export default function TypewriterText({
-  text,
-  isVisible,
-  ...props
-}: TypewriterTextProps) {
-  return (
-    <TypewriterAnimation
-      key={isVisible ? "visible" : "hidden"}
-      text={text}
-      isVisible={isVisible}
-      {...props}
-    />
-  )
+export default function TypewriterText({ text, isVisible, ...props }: TypewriterTextProps) {
+  return <TypewriterAnimation key={isVisible ? "visible" : "hidden"} text={text} isVisible={isVisible} {...props} />
 }
 
 function TypewriterAnimation({
@@ -35,45 +25,51 @@ function TypewriterAnimation({
   animationDelay = 80,
   startDelay = 0,
   onAnimationEnd,
-  displayCursor = false
+  displayCursor = false,
 }: TypewriterTextProps) {
-  const [currentIndex, setCurrentIndex] = useState(-1)
+  const renderedRef = useRef<HTMLSpanElement>(null)
+  const notifyComplete = useEffectEvent(() => onAnimationEnd?.())
+
+  useEffect(() => {
+    const element = renderedRef.current
+    if (!element || !isVisible) return
+
+    const output = document.createTextNode("")
+    element.replaceChildren(output)
+    const characters = Array.from(text)
+    const motion = window.matchMedia("(prefers-reduced-motion: reduce)")
+    let index = 0
+    let remaining = Math.max(0, startDelay)
+
+    const stop = subscribeToAnimationFrames((elapsed) => {
+      remaining -= elapsed
+      if (!motion.matches && remaining > 0) return
+
+      if (motion.matches || animationDelay <= 0) {
+        output.data = text
+        index = characters.length
+      } else if (index < characters.length) {
+        // 遅れた分の文字をまとめて出さず、描画フレームあたり最大1文字進める。
+        output.appendData(characters[index++])
+        remaining = animationDelay
+      }
+
+      if (index >= characters.length) {
+        stop()
+        notifyComplete()
+      }
+    })
+    return stop
+  }, [text, isVisible, animationDelay, startDelay])
 
   return (
     <span className={`${style.text} ${className ?? ""}`}>
-      {currentIndex === -1 && isVisible && displayCursor && (
-        <span className={style.cursor} />
-      )}
-
-      {text.split("").map((char, index) => {
-        const isLast = index === text.length - 1
-
-        return (
-          <span key={index}>
-            <span
-              style={{
-                animationDelay: `${startDelay + animationDelay * index}ms`
-              }}
-              className={`${style.char} ${
-                isVisible ? style.char_active : ""
-              }`}
-              onAnimationEnd={() => {
-                setCurrentIndex(index)
-
-                if (isLast) {
-                  onAnimationEnd?.()
-                }
-              }}
-            >
-              {char}
-            </span>
-
-            {currentIndex === index && displayCursor && (
-              <span className={style.cursor} />
-            )}
-          </span>
-        )
-      })}
+      <span className={style.screen_reader_text}>{text}</span>
+      <span className={`${style.reserve} ${displayCursor ? style.reserve_cursor : ""}`} aria-hidden="true">{text}</span>
+      <span className={style.rendered} aria-hidden="true">
+        <span ref={renderedRef} />
+        {isVisible && displayCursor && <span className={style.cursor} />}
+      </span>
     </span>
   )
 }

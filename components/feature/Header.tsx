@@ -4,6 +4,7 @@ import Link from "next/link"
 import { usePathname } from "next/navigation"
 import {
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type AnimationEvent,
@@ -15,7 +16,7 @@ import TypewriterText from "@/components/primitives/TypewriterText"
 import Logo from "@/components/ui/Logo"
 import useBodyScrollLock from "@/hooks/useBodyScrollLock"
 import useHeaderScrollVisibility from "@/hooks/useHeaderScrollVisibility"
-import useRevealReady from "@/hooks/useRevealReady"
+import { animateVisual } from "@/lib/animationFrame"
 import { MENU_CHARACTER_DELAY_MS } from "@/const/animation"
 import { EXTERNAL_MENU, MENU } from "@/const/menu"
 
@@ -29,6 +30,7 @@ type HeaderProps = {
 
 export default function Header({ revealOnScroll = false }: HeaderProps) {
   const pathname = usePathname()
+  const headerRef = useRef<HTMLElement>(null)
   const menuButtonRef = useRef<HTMLButtonElement>(null)
   const menuRef = useRef<HTMLElement>(null)
   const completedMenuItemsRef = useRef(new Set<string>())
@@ -52,10 +54,26 @@ export default function Header({ revealOnScroll = false }: HeaderProps) {
 
   useBodyScrollLock(isMenuOpen)
   const isScrollVisible = useHeaderScrollVisibility(revealOnScroll, isMenuOpen)
-  const isHeaderRequested = isScrollVisible || hasHeaderFocus || isRestoringFocus
-  const isRevealReady = useRevealReady(isHeaderRequested, 300)
-  const isHeaderVisible = !revealOnScroll || isRevealReady
-  const isHeaderPrepared = revealOnScroll && isHeaderRequested && !isRevealReady
+  const isHeaderVisible = isScrollVisible || hasHeaderFocus || isRestoringFocus
+
+  useLayoutEffect(() => {
+    if (!revealOnScroll) return
+    const inner = headerRef.current?.querySelector<HTMLElement>(`.${style.inner}`)
+    if (!inner) return
+    const current = getComputedStyle(inner)
+    const from = { opacity: current.opacity, transform: current.transform }
+    const to = { opacity: isHeaderVisible ? 1 : 0, transform: isHeaderVisible ? "translateY(0)" : "translateY(-100%)" }
+    if (!isHeaderVisible && Number(from.opacity) === 0) {
+      inner.style.opacity = "0"
+      inner.style.transform = to.transform
+      inner.style.visibility = "hidden"
+      return
+    }
+    inner.style.visibility = "visible"
+    return animateVisual(inner, from, to, 300, () => {
+      if (!isHeaderVisible) inner.style.visibility = "hidden"
+    })
+  }, [revealOnScroll, isHeaderVisible])
 
   useEffect(() => () => {
     if (focusRestoreFrameRef.current !== null) {
@@ -160,12 +178,13 @@ export default function Header({ revealOnScroll = false }: HeaderProps) {
 
   return (
     <header
+      ref={headerRef}
       className={`${style.container} ${revealOnScroll ? style.scroll_header : ""} ${
-        isHeaderVisible ? style.header_visible : isHeaderPrepared ? style.header_prepared : style.header_hidden
+        isHeaderVisible ? style.header_visible : style.header_hidden
       }`}
       inert={!isHeaderVisible}
       data-visible={isHeaderVisible}
-      data-reveal-state={isHeaderVisible ? "visible" : isHeaderPrepared ? "prepared" : "hidden"}
+      data-reveal-state={isHeaderVisible ? "visible" : "hidden"}
       onKeyDown={handleHeaderKeyDown}
       onFocusCapture={() => setHasHeaderFocus(true)}
       onBlurCapture={(event) => {

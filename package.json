@@ -13,7 +13,8 @@
     "prelint": "npm run blog:generate",
     "lint": "eslint",
     "pretypecheck": "npm run blog:generate",
-    "typecheck": "next typegen && tsc --noEmit"
+    "typecheck": "next typegen && tsc --noEmit",
+    "test:animation": "node --experimental-strip-types --test scripts/animation-frame.test.mjs"
   },
   "dependencies": {
     "@fontsource/ibm-plex-mono": "^5.3.0",

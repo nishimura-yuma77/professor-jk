@@ -83,6 +83,7 @@ npm run dev
 | `npm run build` | 静的サイトをビルドし、`out/`へ出力します |
 | `npm run lint` | ESLintによる静的解析を実行します |
 | `npm run typecheck` | TypeScriptの型検査を実行します |
+| `npm run test:animation` | 共有する描画時計の遅延・停止・キャンセルの仕様を検証します（Node.js 24） |
 | `uv run --directory backend/api-professor-jk ruff check src tests` | バックエンドを静的解析します |
 | `uv run --directory backend/api-professor-jk pytest` | バックエンドの仕様テストを実行します |
 

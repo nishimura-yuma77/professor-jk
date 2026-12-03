@@ -32,6 +32,7 @@
 ├── contexts/             # React Context
 ├── hooks/                # カスタムフック
 │   └── mutation/         # useMutationを利用する更新・送信系カスタムフック
+├── lib/                  # 描画フレームの時計などReact非依存の共通処理
 ├── public/               # 静的ファイル
 │   └── images/           # サイト内で使用する画像
 │       └── character/    # キャラクター画像
