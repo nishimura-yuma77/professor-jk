@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { playNativeVisual, playPreparedNativeVisual, runFrameStep, subscribeToAnimationFrames } from "../lib/animationFrame.ts"
+import { playNativeVisual, playPreparedNativeVisual, prepareNativeVisual, runFrameStep, subscribeToAnimationFrames } from "../lib/animationFrame.ts"
 
 function environment(reducedMotion = false) {
   const original = Object.fromEntries(["window", "document", "requestAnimationFrame", "cancelAnimationFrame", "getComputedStyle"].map(key => [key, globalThis[key]]))
@@ -154,6 +154,42 @@ const settle = () => new Promise(resolve => setImmediate(resolve))
 const from = { opacity: 0, transform: "translateY(16px)" }
 const to = { opacity: 1, transform: "translateY(0)" }
 
+test("描画準備後は待機フレームを残さず、明示的な再生要求で一度だけ開始する", async () => {
+  const env = environment()
+  const { element, records } = nativeElement()
+  let completed = 0
+  const prepared = prepareNativeVisual(element, from, to, 400, () => completed++)
+  try {
+    env.frame(0)
+    env.frame(16)
+    assert.equal(env.frames.size, 0)
+    assert.equal(records.length, 0)
+    prepared.play()
+    prepared.play()
+    assert.equal(records.length, 2)
+    records.forEach(({ animation }) => animation.finish())
+    await settle()
+    assert.equal(completed, 1)
+  } finally { prepared.cancel(); env.restore() }
+})
+
+test("準備完了前の再生要求は描画機会を待ち、キャンセル後の要求は再生しない", () => {
+  const env = environment()
+  const { element, records } = nativeElement()
+  const prepared = prepareNativeVisual(element, from, to, 400)
+  try {
+    prepared.play()
+    assert.equal(records.length, 0)
+    env.frame(0)
+    assert.equal(records.length, 0)
+    prepared.cancel()
+    prepared.play()
+    env.frame(16)
+    assert.equal(records.length, 0)
+    assert.equal(env.frames.size, 0)
+  } finally { prepared.cancel(); env.restore() }
+})
+
 test("描画準備中は開始姿勢を保ち、描画機会を挟んで550msの通常再生を始める", async () => {
   const env = environment()
   const { element, records } = nativeElement()
@@ -225,6 +261,28 @@ test("描画準備後もカバーが開くまで時計を始めず、開いた�
     env.frame(2016)
     assert.equal(records.length, 2)
     assert(records.every(({ options }) => options.duration === 550))
+    records.forEach(({ animation }) => animation.finish())
+    await settle()
+    assert.equal(completed, 1)
+    assert.equal(env.frames.size, 0)
+  } finally { stop(); env.restore() }
+})
+
+test("Reduced Motionでも見出し完了などの開始条件は待ち、条件成立後は短時間で再生する", async () => {
+  const env = environment(true)
+  const { element, records } = nativeElement()
+  let ready = false
+  let completed = 0
+  const stop = playPreparedNativeVisual(element, from, to, 400, () => completed++, () => ready)
+  try {
+    assert.equal(records.length, 0)
+    env.frame(0)
+    assert.equal(records.length, 0)
+    assert.equal(completed, 0)
+    ready = true
+    env.frame(16)
+    assert.equal(records.length, 2)
+    assert(records.every(({ options }) => options.duration === 1))
     records.forEach(({ animation }) => animation.finish())
     await settle()
     assert.equal(completed, 1)

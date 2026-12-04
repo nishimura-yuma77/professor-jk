@@ -1,11 +1,11 @@
 "use client"
 
-import { Children, useLayoutEffect, useState, type ReactNode } from "react"
+import { Children, useLayoutEffect, useRef, useState, type ReactNode } from "react"
 import SectionContainer from "@/components/primitives/SectionContainer"
 import SectionTitle from "@/components/primitives/SectionTitle"
 import ArchiveLink from "@/components/ui/ArchiveLink"
 import useIntersectionObserver from "@/hooks/useIntersectionObserver"
-import { animateVisual } from "@/lib/animationFrame"
+import { prepareNativeVisual } from "@/lib/animationFrame"
 import style from "@/styles/feature/WorkSection.module.scss"
 
 export default function WorkSection({ children }: { children: ReactNode }) {
@@ -13,15 +13,28 @@ export default function WorkSection({ children }: { children: ReactNode }) {
   const { ref: contentRef, isVisible: isContentInView } = useIntersectionObserver<HTMLDivElement>({ once: true, threshold: 0.1 })
   const [isContentVisible, setIsContentVisible] = useState(false)
   const shouldReveal = isContentVisible && isContentInView
+  const preparedRef = useRef<ReturnType<typeof prepareNativeVisual> | null>(null)
   const recordCount = String(Children.count(children)).padStart(2, "0")
 
   useLayoutEffect(() => {
     const content = contentRef.current
-    if (!shouldReveal || !content) return
-    return animateVisual(content,
-      { opacity: 0, transform: "translateY(0.75rem)" },
+    if (!isVisible || !content) return
+    // 見出しの文字送り中に準備し、カードが画面内に入ってから通常再生する。
+    // 準備中はほぼ不可視かつinertのままにし、完了条件の変更では再生し直さない。
+    content.style.visibility = "visible"
+    const prepared = prepareNativeVisual(content,
+      { opacity: 0.001, transform: "translateY(0.75rem)" },
       { opacity: 1, transform: "translateY(0)" }, 400)
-  }, [shouldReveal, contentRef])
+    preparedRef.current = prepared
+    return () => {
+      prepared.cancel()
+      preparedRef.current = null
+    }
+  }, [isVisible, contentRef])
+
+  useLayoutEffect(() => {
+    if (shouldReveal) preparedRef.current?.play()
+  }, [isVisible, shouldReveal])
 
   return (
     <SectionContainer ref={ref} className={style.container}>

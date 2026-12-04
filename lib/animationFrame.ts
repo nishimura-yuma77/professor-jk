@@ -71,8 +71,50 @@ export function runFrameStep(duration: number, update: (time: number) => void, c
 
 type VisualState = { opacity: string | number; transform: string }
 
-// 開始姿勢を描画する機会を挟んでから、ブラウザーの通常再生を始める。
-// 二重rAFはPaint完了の保証ではない。準備中も開始条件を満たすまでは時計を進めない。
+// 描画準備と再生要求を分ける。準備後はplay()が呼ばれるまでフレームを予約しない。
+// 二重rAFはPaint完了の保証ではなく、開始姿勢を描画する機会を作るため。
+export function prepareNativeVisual(
+  element: HTMLElement,
+  from: VisualState,
+  to: VisualState,
+  duration: number,
+  complete: () => void = () => {},
+) {
+  element.style.opacity = String(from.opacity)
+  element.style.transform = from.transform
+  let ready = window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  let requested = false
+  let active = true
+  let frame: number | null = null
+  let stop = () => {}
+  const start = () => {
+    if (active && ready && requested) stop = playNativeVisual(element, from, to, duration, complete)
+  }
+  if (!ready) {
+    frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => {
+        frame = null
+        ready = true
+        start()
+      })
+    })
+  }
+  return {
+    play() {
+      if (!active || requested) return
+      requested = true
+      start()
+    },
+    cancel() {
+      if (!active) return
+      active = false
+      if (frame !== null) cancelAnimationFrame(frame)
+      stop()
+    },
+  }
+}
+
+// カバーの位置など、描画フレームごとの開始判定が必要な演出用。
 export function playPreparedNativeVisual(
   element: HTMLElement,
   from: VisualState,
@@ -81,26 +123,16 @@ export function playPreparedNativeVisual(
   complete: () => void = () => {},
   canStart: () => boolean = () => true,
 ) {
-  element.style.opacity = String(from.opacity)
-  element.style.transform = from.transform
-  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-    return playNativeVisual(element, from, to, duration, complete)
+  const prepared = prepareNativeVisual(element, from, to, duration, complete)
+  let frame: number | null = null
+  const requestStart = () => {
+    if (canStart()) prepared.play()
+    else frame = requestAnimationFrame(requestStart)
   }
-
-  let stop = () => {}
-  const startWhenReady = () => {
-    if (canStart()) {
-      stop = playNativeVisual(element, from, to, duration, complete)
-    } else {
-      frame = requestAnimationFrame(startWhenReady)
-    }
-  }
-  let frame = requestAnimationFrame(() => {
-    frame = requestAnimationFrame(startWhenReady)
-  })
+  requestStart()
   return () => {
-    cancelAnimationFrame(frame)
-    stop()
+    if (frame !== null) cancelAnimationFrame(frame)
+    prepared.cancel()
   }
 }
 
