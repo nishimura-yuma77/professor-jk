@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { isScrollDiagnosticsEnabled, readScrollDiagnostics, recordScrollDiagnostic } from "@/lib/scrollDiagnostics"
+import { isScrollDiagnosticsEnabled, readScrollDiagnostics, recordScrollDiagnostic, startScrollTimingProbe } from "@/lib/scrollDiagnostics"
 import style from "@/styles/feature/ScrollDiagnostics.module.scss"
 
 function inspect(element: HTMLElement | null) {
@@ -31,7 +31,7 @@ function snapshot() {
       opacity: css.opacity, visibility: css.visibility, display: css.display, clipPath: css.clipPath })
   }
   return {
-    version: "scroll-diagnostics-v1",
+    version: "scroll-diagnostics-v2",
     time: Math.round(performance.now()), hidden: document.hidden,
     scroll: { x: window.scrollX, y: window.scrollY, documentTop: document.scrollingElement?.scrollTop,
       viewportTop: viewport?.pageTop, viewportOffset: viewport?.offsetTop, viewportHeight: viewport?.height },
@@ -54,9 +54,15 @@ export default function ScrollDiagnostics() {
     if (!isScrollDiagnosticsEnabled()) return
     const frame = requestAnimationFrame(() => setAvailable(true))
     recordScrollDiagnostic("diagnostics", "attached")
+    let probed = false
+    let stopProbe = () => {}
     const onScroll = (event: Event) => {
       const target = event.target
       if (target instanceof Element && target.closest("[data-scroll-diagnostic-panel]")) return
+      if (!probed && event.type === "scroll") {
+        probed = true
+        stopProbe = startScrollTimingProbe()
+      }
       recordScrollDiagnostic("scroll-source", event.type, {
         element: target instanceof Element ? `${target.tagName}.${target.className}` : "document",
         targetTop: target instanceof Element ? target.scrollTop : document.scrollingElement?.scrollTop,
@@ -81,6 +87,7 @@ export default function ScrollDiagnostics() {
     window.addEventListener("unhandledrejection", onReject)
     return () => {
       cancelAnimationFrame(frame)
+      stopProbe()
       observer.disconnect()
       document.removeEventListener("scroll", onScroll, true)
       document.removeEventListener("scrollend", onScroll, true)
@@ -101,8 +108,8 @@ export default function ScrollDiagnostics() {
       </button>
       <section id="scroll-diagnostic-report" hidden={!report}>
         {report && <>
-          <h2>スクロール診断 v1</h2>
-          <p>非表示になった状態で記録してください。数値は計算上の状態で、画面への描画完了は示しません。</p>
+          <h2>スクロール診断 v2</h2>
+          <p>最初のスクロールから6秒間、タイマーと描画フレームの間隔を計測します。数値は計算上の状態で、描画完了は示しません。</p>
           <dl>
             <dt>スクロール位置</dt><dd>{Math.round(report.scroll.y)}px / body固定: {String(report.body.position === "fixed")}</dd>
             <dt>ヘッダー</dt><dd>表示要求: {report.header.visible ?? "なし"} / 不透明度: {report.header.visual?.opacity ?? "対象なし"}</dd>

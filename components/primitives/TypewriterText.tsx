@@ -2,6 +2,7 @@
 
 import { useEffect, useEffectEvent, useRef } from "react"
 import { subscribeToAnimationFrames } from "@/lib/animationFrame"
+import { runElapsedTypewriter } from "@/lib/elapsedTypewriter"
 import style from "@/styles/primitives/TypewriterText.module.scss"
 
 type TypewriterTextProps = {
@@ -12,6 +13,7 @@ type TypewriterTextProps = {
   startDelay?: number
   onAnimationEnd?: () => void
   displayCursor?: boolean
+  timing?: "frames" | "elapsed"
 }
 
 export default function TypewriterText({ text, isVisible, ...props }: TypewriterTextProps) {
@@ -26,6 +28,7 @@ function TypewriterAnimation({
   startDelay = 0,
   onAnimationEnd,
   displayCursor = false,
+  timing = "frames",
 }: TypewriterTextProps) {
   const renderedRef = useRef<HTMLSpanElement>(null)
   const notifyComplete = useEffectEvent(() => onAnimationEnd?.())
@@ -36,6 +39,10 @@ function TypewriterAnimation({
 
     const output = document.createTextNode("")
     element.replaceChildren(output)
+    if (timing === "elapsed") {
+      return runElapsedTypewriter(text, animationDelay, startDelay,
+        (value) => { output.data = value }, () => notifyComplete())
+    }
     const characters = Array.from(text)
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)")
     let index = 0
@@ -60,7 +67,7 @@ function TypewriterAnimation({
       }
     })
     return stop
-  }, [text, isVisible, animationDelay, startDelay])
+  }, [text, isVisible, animationDelay, startDelay, timing])
 
   return (
     <span className={`${style.text} ${className ?? ""}`}>

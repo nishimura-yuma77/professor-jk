@@ -1,50 +1,64 @@
 "use client"
 
-import { Children, useLayoutEffect, useRef, useState, type ReactNode } from "react"
+import { Children, useLayoutEffect, useState, type ReactNode } from "react"
 import SectionContainer from "@/components/primitives/SectionContainer"
 import SectionTitle from "@/components/primitives/SectionTitle"
 import ArchiveLink from "@/components/ui/ArchiveLink"
 import useIntersectionObserver from "@/hooks/useIntersectionObserver"
-import { prepareNativeVisual } from "@/lib/animationFrame"
+import { playNativeVisual } from "@/lib/animationFrame"
+import { SECTION_TITLE_CHARACTER_DELAY_MS } from "@/const/animation"
 import { recordScrollDiagnostic } from "@/lib/scrollDiagnostics"
 import style from "@/styles/feature/WorkSection.module.scss"
+
+const TITLE = "001_WORKS"
+const TITLE_DURATION = (Array.from(TITLE).length - 1) * SECTION_TITLE_CHARACTER_DELAY_MS
 
 export default function WorkSection({ children }: { children: ReactNode }) {
   const { ref, isVisible } = useIntersectionObserver<HTMLDivElement>({ once: true, threshold: 0.1, diagnosticLabel: "works-section" })
   const { ref: contentRef, isVisible: isContentInView } = useIntersectionObserver<HTMLDivElement>({ once: true, threshold: 0.1, diagnosticLabel: "works-content" })
   const [isContentVisible, setIsContentVisible] = useState(false)
-  const shouldReveal = isContentVisible && isContentInView
-  const preparedRef = useRef<ReturnType<typeof prepareNativeVisual> | null>(null)
+  const [isTitleDeadlinePassed, setIsTitleDeadlinePassed] = useState(false)
+  const shouldReveal = (isContentVisible || isTitleDeadlinePassed) && isContentInView
   const recordCount = String(Children.count(children)).padStart(2, "0")
 
   useLayoutEffect(() => {
     const content = contentRef.current
     if (!isVisible || !content) return
-    // 見出しの文字送り中に準備し、カードが画面内に入ってから通常再生する。
-    // 準備中はほぼ不可視かつinertのままにし、完了条件の変更では再生し直さない。
+    // 見出し中に開始姿勢を置く。フレームが疎な環境で二重rAF待ちを追加しない。
     content.style.visibility = "visible"
-    const prepared = prepareNativeVisual(content,
-      { opacity: 0.001, transform: "translateY(0.75rem)" },
-      { opacity: 1, transform: "translateY(0)" }, 400)
-    preparedRef.current = prepared
-    return () => {
-      prepared.cancel()
-      preparedRef.current = null
-    }
+    content.style.opacity = "0.001"
+    content.style.transform = "translateY(0.75rem)"
   }, [isVisible, contentRef])
 
   useLayoutEffect(() => {
-    recordScrollDiagnostic("works", "state", { sectionInView: isVisible, contentInView: isContentInView, titleComplete: isContentVisible, shouldReveal })
-  }, [isVisible, isContentInView, isContentVisible, shouldReveal])
+    if (!isVisible) return
+    const duration = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : TITLE_DURATION
+    recordScrollDiagnostic("works-title", "deadline-scheduled", { duration })
+    const timer = window.setTimeout(() => {
+      recordScrollDiagnostic("works-title", "deadline-passed")
+      setIsTitleDeadlinePassed(true)
+    }, duration)
+    return () => window.clearTimeout(timer)
+  }, [isVisible])
 
   useLayoutEffect(() => {
-    if (shouldReveal) preparedRef.current?.play()
-  }, [isVisible, shouldReveal])
+    recordScrollDiagnostic("works", "state", { sectionInView: isVisible, contentInView: isContentInView,
+      titleComplete: isContentVisible, titleDeadlinePassed: isTitleDeadlinePassed, shouldReveal })
+  }, [isVisible, isContentInView, isContentVisible, isTitleDeadlinePassed, shouldReveal])
+
+  useLayoutEffect(() => {
+    const content = contentRef.current
+    if (!shouldReveal || !content) return
+    return playNativeVisual(content,
+      { opacity: 0.001, transform: "translateY(0.75rem)" },
+      { opacity: 1, transform: "translateY(0)" }, 400)
+  }, [shouldReveal, contentRef])
 
   return (
     <SectionContainer ref={ref} className={style.container}>
       <SectionTitle
-        title="001_WORKS"
+        title={TITLE}
+        timing="elapsed"
         isVisible={isVisible}
         onAnimationEnd={() => {
           recordScrollDiagnostic("works-title", "complete-callback")

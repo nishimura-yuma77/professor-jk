@@ -1,9 +1,10 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import { playNativeVisual, playPreparedNativeVisual, prepareNativeVisual, runFrameStep, subscribeToAnimationFrames } from "../lib/animationFrame.ts"
+import { runElapsedTypewriter } from "../lib/elapsedTypewriter.ts"
 
 function environment(reducedMotion = false) {
-  const original = Object.fromEntries(["window", "document", "requestAnimationFrame", "cancelAnimationFrame", "getComputedStyle"].map(key => [key, globalThis[key]]))
+  const original = Object.fromEntries(["window", "document", "requestAnimationFrame", "cancelAnimationFrame", "getComputedStyle", "performance"].map(key => [key, globalThis[key]]))
   const document = new EventTarget()
   document.hidden = false
   const frames = new Map()
@@ -126,6 +127,44 @@ test("Reduced Motionでは最初のフレームで最終状態に進む", () => 
     assert.deepEqual(values, [0, 550])
     assert.equal(completed, 1)
     assert.equal(env.frames.size, 0)
+  } finally { stop(); env.restore() }
+})
+
+test("実時間の文字送りはrAFが1.5秒遅れても、32msの共有時計や一文字制限に拘束されない", () => {
+  const env = environment()
+  let now = 0
+  globalThis.performance = { now: () => now }
+  const output = []
+  let completed = 0
+  const stop = runElapsedTypewriter("001_WORKS", 30, 0, value => output.push(value), () => completed++)
+  try {
+    env.frame(0)
+    assert.deepEqual(output, ["0"])
+    now = 1500
+    env.frame(1500)
+    assert.deepEqual(output, ["0", "001_WORKS"])
+    assert.equal(completed, 1)
+    assert.equal(env.frames.size, 0)
+  } finally { stop(); env.restore() }
+})
+
+test("実時間の文字送りは開始遅延を守り、キャンセル後に完了通知を残さない", () => {
+  const env = environment()
+  let now = 0
+  globalThis.performance = { now: () => now }
+  const output = []
+  let completed = 0
+  const stop = runElapsedTypewriter("😀B", 30, 100, value => output.push(value), () => completed++)
+  try {
+    env.frame(0)
+    now = 100
+    env.frame(100)
+    assert.deepEqual(output, ["", "😀"])
+    stop()
+    now = 1500
+    env.frame(1500)
+    assert.equal(completed, 0)
+    assert.deepEqual(output, ["", "😀"])
   } finally { stop(); env.restore() }
 })
 

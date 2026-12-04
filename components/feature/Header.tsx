@@ -16,7 +16,7 @@ import TypewriterText from "@/components/primitives/TypewriterText"
 import Logo from "@/components/ui/Logo"
 import useBodyScrollLock from "@/hooks/useBodyScrollLock"
 import useHeaderScrollVisibility from "@/hooks/useHeaderScrollVisibility"
-import { playNativeVisual, playPreparedNativeVisual } from "@/lib/animationFrame"
+import { playNativeVisual } from "@/lib/animationFrame"
 import { recordScrollDiagnostic } from "@/lib/scrollDiagnostics"
 import { MENU_CHARACTER_DELAY_MS } from "@/const/animation"
 import { EXTERNAL_MENU, MENU } from "@/const/menu"
@@ -72,11 +72,9 @@ export default function Header({ revealOnScroll = false }: HeaderProps) {
       return
     }
     inner.style.visibility = "visible"
-    // 初回・完全非表示からの登場だけ描画準備を挟む。反転時はcleanupが保存した
-    // 現在の位置・不透明度から即座に通常再生し、スクロール中も手動シークしない。
-    const prepare = isHeaderVisible && Number(from.opacity) <= 0.001
-    const play = prepare ? playPreparedNativeVisual : playNativeVisual
-    return play(inner, prepare ? { ...from, opacity: 0.001 } : from, to, 300, () => {
+    // rAF自体が秒単位で遅れる環境では、追加の描画待ちを挟まない。
+    // 反転時もcleanupが保存した現在の位置・不透明度から通常再生する。
+    return playNativeVisual(inner, from, to, 300, () => {
       if (!isHeaderVisible) inner.style.visibility = "hidden"
     })
   }, [revealOnScroll, isHeaderVisible])
