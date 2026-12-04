@@ -20,6 +20,8 @@ import { playNativeVisual } from "@/lib/animationFrame"
 import { enterRevealEffect, markRevealStage, recordScrollDiagnostic, resetRevealDiagnostics } from "@/lib/scrollDiagnostics"
 import { MENU } from "@/const/menu"
 import useScrollComparison from "@/hooks/useScrollComparison"
+import { getScrollComparison } from "@/lib/scrollComparison"
+import { createDirectHeaderVisibility } from "@/lib/directHeaderVisibility"
 
 const menuItems = Object.values(MENU)
 
@@ -31,11 +33,13 @@ export default function Header({ revealOnScroll = false }: HeaderProps) {
   const pathname = usePathname()
   const comparison = useScrollComparison()
   const scopedInert = revealOnScroll && comparison.scopedInert
+  const directStart = revealOnScroll && comparison.directStart
   const headerRef = useRef<HTMLElement>(null)
   const menuButtonRef = useRef<HTMLButtonElement>(null)
   const menuRef = useRef<HTMLElement>(null)
   const completedMenuItemsRef = useRef(new Set<string>())
   const focusRestoreFrameRef = useRef<number | null>(null)
+  const directVisibilityRef = useRef<ReturnType<typeof createDirectHeaderVisibility> | null>(null)
   const [menuPhase, setMenuPhase] = useState<MenuPhase>("closed")
   const [hoveredMenuHref, setHoveredMenuHref] = useState<string | null>(null)
   const [hasHeaderFocus, setHasHeaderFocus] = useState(false)
@@ -50,15 +54,35 @@ export default function Header({ revealOnScroll = false }: HeaderProps) {
       : "EXEC"
 
   useBodyScrollLock(isMenuOpen)
-  const isScrollVisible = useHeaderScrollVisibility(revealOnScroll, isMenuOpen)
+  const isScrollVisible = useHeaderScrollVisibility(revealOnScroll && !directStart, isMenuOpen)
   const isHeaderVisible = isScrollVisible || hasHeaderFocus || isRestoringFocus
+  // Eのroot属性は初期値だけReactから出力し、その後はcontrollerが所有する。
+  // メニュー等の再描画で古い表示値を再適用しないよう、Eのpropsは固定する。
+  const reactVisible = !directStart && isHeaderVisible
 
   useLayoutEffect(() => {
     if (revealOnScroll) resetRevealDiagnostics("header")
   }, [revealOnScroll])
 
   useLayoutEffect(() => {
-    if (!revealOnScroll) return
+    if (!directStart) return
+    const root = headerRef.current
+    const bar = root?.querySelector<HTMLElement>(`.${style.inner}`)
+    if (!root || !bar) return
+    const controller = createDirectHeaderVisibility(root, bar, { visible: style.header_visible, hidden: style.header_hidden })
+    directVisibilityRef.current = controller
+    return () => {
+      controller.dispose()
+      directVisibilityRef.current = null
+    }
+  }, [directStart])
+
+  useLayoutEffect(() => {
+    directVisibilityRef.current?.setMenuOpen(isMenuOpen)
+  }, [directStart, isMenuOpen])
+
+  useLayoutEffect(() => {
+    if (!revealOnScroll || getScrollComparison().directStart) return
     const attemptId = enterRevealEffect("header", isHeaderVisible)
     const inner = headerRef.current?.querySelector<HTMLElement>(`.${style.inner}`)
     if (!inner) return
@@ -90,6 +114,7 @@ export default function Header({ revealOnScroll = false }: HeaderProps) {
   }, [])
 
   const openMenu = () => {
+    directVisibilityRef.current?.setMenuOpen(true)
     completedMenuItemsRef.current.clear()
     setHoveredMenuHref(null)
     const prefersReducedMotion = window.matchMedia(
@@ -99,6 +124,8 @@ export default function Header({ revealOnScroll = false }: HeaderProps) {
   }
 
   const closeMenu = useCallback((restoreFocus = false) => {
+    if (restoreFocus) directVisibilityRef.current?.holdFocusRestore(true)
+    directVisibilityRef.current?.setMenuOpen(false)
     completedMenuItemsRef.current.clear()
     setHoveredMenuHref(null)
     setMenuPhase("closed")
@@ -107,6 +134,7 @@ export default function Header({ revealOnScroll = false }: HeaderProps) {
       setIsRestoringFocus(true)
       focusRestoreFrameRef.current = requestAnimationFrame(() => {
         menuButtonRef.current?.focus()
+        directVisibilityRef.current?.holdFocusRestore(false)
         setIsRestoringFocus(false)
         focusRestoreFrameRef.current = null
       })
@@ -188,14 +216,15 @@ export default function Header({ revealOnScroll = false }: HeaderProps) {
     <header
       ref={headerRef}
       className={`${style.container} ${revealOnScroll ? style.scroll_header : ""} ${
-        isHeaderVisible ? style.header_visible : style.header_hidden
+        reactVisible ? style.header_visible : style.header_hidden
       }`}
-      inert={scopedInert ? undefined : !isHeaderVisible}
-      data-visible={isHeaderVisible}
-      data-reveal-state={isHeaderVisible ? "visible" : "hidden"}
+      inert={scopedInert ? undefined : !reactVisible}
+      data-visible={reactVisible}
+      data-reveal-state={reactVisible ? "visible" : "hidden"}
+      data-start-mode={directStart ? "direct" : "effect"}
       onKeyDown={handleHeaderKeyDown}
-      onFocusCapture={() => setHasHeaderFocus(true)}
-      onBlurCapture={(event) => {
+      onFocusCapture={directStart ? undefined : () => setHasHeaderFocus(true)}
+      onBlurCapture={directStart ? undefined : (event) => {
         if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
           setHasHeaderFocus(false)
         }

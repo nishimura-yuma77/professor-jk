@@ -1,16 +1,18 @@
 import { useEffect, useRef, useState } from "react";
 import { recordScrollDiagnostic } from "@/lib/scrollDiagnostics"
 
-type UseIntersectionObserverProps = {
+type UseIntersectionObserverProps<T extends HTMLElement> = {
   threshold?: number
   once?: boolean
   diagnosticLabel?: string
+  onEnter?: (element: T) => void
 }
 export default function useIntersectionObserver<T extends HTMLElement>({
   threshold = 0.3,
   once = false,
   diagnosticLabel,
-}: UseIntersectionObserverProps) {
+  onEnter,
+}: UseIntersectionObserverProps<T>) {
   const ref = useRef<T>(null)
   const [isVisible, setIsVisible] = useState(false)
 
@@ -25,6 +27,7 @@ export default function useIntersectionObserver<T extends HTMLElement>({
         rootTop: entry.rootBounds?.top, rootBottom: entry.rootBounds?.bottom,
       })
       if (entry.isIntersecting) {
+        onEnter?.(element)
         setIsVisible(true)
         if (once) {
           observer.disconnect()
@@ -37,7 +40,7 @@ export default function useIntersectionObserver<T extends HTMLElement>({
     return () => {
       observer.disconnect()
     }
-  }, [once, threshold, diagnosticLabel])
+  }, [once, threshold, diagnosticLabel, onEnter])
 
   return {
     ref,

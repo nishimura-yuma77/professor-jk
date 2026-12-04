@@ -33,7 +33,7 @@ function snapshot() {
       opacity: css.opacity, visibility: css.visibility, display: css.display, clipPath: css.clipPath })
   }
   return {
-    version: "scroll-diagnostics-v3",
+    version: getScrollComparison().directStart ? "scroll-diagnostics-v4" : "scroll-diagnostics-v3",
     time: Math.round(performance.now()), hidden: document.hidden,
     scroll: { x: window.scrollX, y: window.scrollY, documentTop: document.scrollingElement?.scrollTop,
       viewportTop: viewport?.pageTop, viewportOffset: viewport?.offsetTop, viewportHeight: viewport?.height },
@@ -133,11 +133,11 @@ export default function ScrollDiagnostics() {
       </button>
       <section id="scroll-diagnostic-report" hidden={!report}>
         {report && <>
-          <h2>スクロール診断 v3</h2>
+          <h2>スクロール診断 {comparison?.directStart ? "v4" : "v3"}</h2>
           <p>比較条件{comparison?.caseId}：{comparison?.label}（変更は再読み込みで反映）</p>
           <nav className={style.caseLinks} aria-label="比較条件の切替">
             {/* _topはサイト内SPA遷移の捕捉対象外。条件切替は必ずdocumentを再読み込みする。 */}
-            {([["A", "共通対照"], ["B", "メニュー"], ["C", "inert"], ["D", "GAなし"]] as const).map(([id, label]) => (
+            {([["A", "共通対照"], ["B", "メニュー"], ["C", "inert"], ["D", "GAなし"], ["E", "直接起動"]] as const).map(([id, label]) => (
               <a key={id} href={`?scroll-debug=1&scroll-case=${id}`} target="_top" aria-current={comparison?.caseId === id ? "page" : undefined}>{id} {label}</a>
             ))}
           </nav>

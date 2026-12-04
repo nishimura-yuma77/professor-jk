@@ -1,16 +1,16 @@
-export type ScrollComparisonCase = "A" | "B" | "C" | "D"
+export type ScrollComparisonCase = "A" | "B" | "C" | "D" | "E"
 
 const labels: Record<ScrollComparisonCase, string> = {
-  A: "共通対照", B: "閉じたメニューをメモ化", C: "inert範囲を縮小", D: "Analyticsなし",
+  A: "共通対照", B: "閉じたメニューをメモ化", C: "inert範囲を縮小", D: "Analyticsなし", E: "直接起動",
 }
 
 export function parseScrollComparison(search: string) {
   const params = new URLSearchParams(search)
   const enabled = params.get("scroll-debug") === "1"
   const requested = params.get("scroll-case")
-  const caseId: ScrollComparisonCase = enabled && (requested === "B" || requested === "C" || requested === "D") ? requested : "A"
+  const caseId: ScrollComparisonCase = enabled && (requested === "B" || requested === "C" || requested === "D" || requested === "E") ? requested : "A"
   return { enabled, caseId, label: labels[caseId], memoizeClosedMenu: caseId === "B",
-    scopedInert: caseId === "C", analyticsEnabled: caseId !== "D" }
+    scopedInert: caseId === "C", analyticsEnabled: caseId !== "D", directStart: caseId === "E" }
 }
 
 const serverComparison = parseScrollComparison("")

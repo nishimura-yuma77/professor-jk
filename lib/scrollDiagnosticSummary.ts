@@ -56,7 +56,10 @@ function attemptSummary(name: string, attempt: RevealAttempt | null, visual: Vis
   const complete = totalMs !== undefined && parts.every((part) => part !== undefined && part >= 0)
   const residual = complete ? totalMs - parts.reduce<number>((sum, part) => sum + (part ?? 0), 0) : undefined
   const other = residual === undefined ? "未算出" : residual < -0.01 ? "不整合" : Math.max(0, Math.round(residual))
-  return `${name}#${attempt.id}(${labels[attempt.status]}/${visualState(visual, viewportHeight)})：待ち${wait} 読取${read} α設定${interval(attempt.opacityStartedAt, attempt.opacityEndedAt)} 移動設定${interval(attempt.transformStartedAt, attempt.transformEndedAt)} 設定後ready${interval(attempt.setupEndedAt, attempt.readyAt, "未通知")} 他${other} 計${total}(ms)`
+  const triggerLabels: Record<string, string> = { initial: "初期確認", "initial-frame": "初期確認", pageshow: "ページ復帰",
+    menu: "メニュー", focus: "フォーカス", blur: "フォーカス外", "focus-restore": "フォーカス復帰" }
+  const trigger = attempt.trigger && attempt.trigger !== "scroll" ? `/${triggerLabels[attempt.trigger] ?? attempt.trigger.slice(0, 12)}` : ""
+  return `${name}#${attempt.id}(${labels[attempt.status]}/${visualState(visual, viewportHeight)}${attempt.entryKind === "callback" ? "/直結" : ""}${trigger})：待ち${wait} 読取${read} α設定${interval(attempt.opacityStartedAt, attempt.opacityEndedAt)} 移動設定${interval(attempt.transformStartedAt, attempt.transformEndedAt)} 設定後ready${interval(attempt.setupEndedAt, attempt.readyAt, "未通知")} 他${other} 計${total}(ms)`
 }
 
 // JSON全文を貼れないチャット向け。未知・未開始・コールバック未到達を0msと混同しない。
@@ -85,7 +88,8 @@ export function formatScrollDiagnosticSummary(report: SummaryReport) {
     const first = conditions?.titleCompleteAt === undefined && conditions?.deadlineFiredAt === undefined ? "通知待ち"
       : (conditions?.titleCompleteAt ?? Infinity) < (conditions?.deadlineFiredAt ?? Infinity) ? "文字通知先行"
       : (conditions?.titleCompleteAt ?? Infinity) > (conditions?.deadlineFiredAt ?? Infinity) ? "期限通知先行" : "同時記録"
-    lines.push(`WORKS期限：予定${conditions?.plannedWaitMs === undefined ? "未設定" : `${conditions.plannedWaitMs}ms`}／通知遅れ${conditions?.deadlineDelayMs === undefined ? "未通知" : `${Math.round(conditions.deadlineDelayMs)}ms`}（${first}）`)
+    lines.push(report.comparison?.directStart ? "WORKS開始：進入検知直結（見出し・期限待ちなし）"
+      : `WORKS期限：予定${conditions?.plannedWaitMs === undefined ? "未設定" : `${conditions.plannedWaitMs}ms`}／通知遅れ${conditions?.deadlineDelayMs === undefined ? "未通知" : `${Math.round(conditions.deadlineDelayMs)}ms`}（${first}）`)
     lines.push("他=区間外、計=要求→ready通知")
   } else {
     // 保存済みのv2スナップショットも要約可能にしておく。

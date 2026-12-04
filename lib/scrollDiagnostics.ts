@@ -15,14 +15,16 @@ const milestones: { header: RevealMilestone; works: RevealMilestone } = { header
 type RevealTarget = "header" | "works"
 export type RevealAttempt = {
   id: number; target: RevealTarget
-  source: "scroll" | "conditions" | "effect-only"
+  source: "scroll" | "controller" | "conditions" | "intersection" | "effect-only" | "callback-only"
+  trigger?: string
+  entryKind?: "effect" | "callback"
   status: "requested" | "entered" | "setting" | "ready" | "finished" | "withdrawn" | "cancelled" | "superseded" | "rejected"
   requestedAt?: number; enteredAt?: number; styleReadStartedAt?: number; styleReadEndedAt?: number
   apiRequestedAt?: number; opacityStartedAt?: number; opacityEndedAt?: number
   transformStartedAt?: number; transformEndedAt?: number; setupEndedAt?: number
   readyAt?: number; finishedAt?: number; cancelledAt?: number; rejectedAt?: number
 }
-type RevealStage = Exclude<keyof RevealAttempt, "id" | "target" | "source" | "status" | "requestedAt">
+type RevealStage = Exclude<keyof RevealAttempt, "id" | "target" | "source" | "status" | "requestedAt" | "entryKind" | "trigger">
 const revealAttempts: Record<RevealTarget, RevealAttempt | null> = { header: null, works: null }
 const recentAttempts: RevealAttempt[] = []
 let nextAttemptId = 0
@@ -92,13 +94,19 @@ function requestReveal(target: RevealTarget, source: RevealAttempt["source"], re
 
 function trackRevealSources(target: string, event: string, data: DiagnosticData, time: number) {
   if (target === "header-scroll" && event === "visibility-change") {
-    if (data.next === true) requestReveal("header", "scroll", time)
-    else {
+    if (data.next === true) {
+      const trigger = typeof data.trigger === "string" ? data.trigger : typeof data.reason === "string" ? data.reason : "scroll"
+      const attempt = requestReveal("header", trigger === "scroll" ? "scroll" : "controller", time)
+      attempt.trigger = trigger
+    } else {
       const attempt = revealAttempts.header
       if (attempt && !["finished", "cancelled", "rejected"].includes(attempt.status)) attempt.status = "withdrawn"
     }
   }
-  if (target === "works-content" && event === "intersection" && data.intersecting === true) worksConditions.contentAt ??= time
+  if (target === "works-content" && event === "intersection" && data.intersecting === true) {
+    worksConditions.contentAt ??= time
+    if (getScrollComparison().directStart && !revealAttempts.works) requestReveal("works", "intersection", time)
+  }
   if (target === "works-title" && event === "complete-callback") worksConditions.titleCompleteAt ??= time
   if (target === "works-title" && event === "deadline-scheduled" && typeof data.duration === "number") {
     worksConditions.deadlineScheduledAt = time
@@ -123,7 +131,7 @@ export function resetRevealDiagnostics(target: RevealTarget) {
 }
 
 // 入口までの時間には更新待ち・DOM更新・先行cleanupなどを含む。React単体の時間ではない。
-export function enterRevealEffect(target: RevealTarget, visible: boolean) {
+function enterReveal(target: RevealTarget, visible: boolean, entryKind: "effect" | "callback") {
   if (!isScrollDiagnosticsEnabled()) return undefined
   if (!visible) {
     const previous = revealAttempts[target]
@@ -131,10 +139,14 @@ export function enterRevealEffect(target: RevealTarget, visible: boolean) {
     return undefined
   }
   let attempt = revealAttempts[target]
-  if (!attempt || attempt.enteredAt !== undefined || attempt.status !== "requested") attempt = requestReveal(target, "effect-only")
+  if (!attempt || attempt.enteredAt !== undefined || attempt.status !== "requested") attempt = requestReveal(target, entryKind === "effect" ? "effect-only" : "callback-only")
+  attempt.entryKind = entryKind
   markRevealStage(attempt.id, "enteredAt")
   return attempt.id
 }
+
+export function enterRevealEffect(target: RevealTarget, visible: boolean) { return enterReveal(target, visible, "effect") }
+export function enterRevealCallback(target: RevealTarget, visible: boolean) { return enterReveal(target, visible, "callback") }
 
 export function markRevealStage(id: number | undefined, stage: RevealStage, data: DiagnosticData = {}) {
   if (id === undefined || !isScrollDiagnosticsEnabled()) return

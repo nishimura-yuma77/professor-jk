@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react"
 import { recordScrollDiagnostic } from "@/lib/scrollDiagnostics"
+import { getScrollComparison } from "@/lib/scrollComparison"
 
 const SHOW_AT = 64
 const HIDE_AT = 16
@@ -14,6 +15,7 @@ export default function useHeaderScrollVisibility(enabled: boolean, isMenuOpen: 
     if (!enabled || isMenuOpen) return
 
     const updateVisibility = (event?: Event) => {
+      if (getScrollComparison().directStart) return
       recordScrollDiagnostic("header-scroll", event?.type ?? "initial-frame", {
         windowY: window.scrollY, bodyFixed: document.body.style.position === "fixed", previous: lastVisibilityRef.current,
       })
@@ -25,7 +27,7 @@ export default function useHeaderScrollVisibility(enabled: boolean, isMenuOpen: 
         : window.scrollY <= HIDE_AT ? false : lastVisibilityRef.current
       // 閾値を越えた時だけReactを更新し、全scrollイベントを更新キューへ積まない。
       if (next !== lastVisibilityRef.current) {
-        recordScrollDiagnostic("header-scroll", "visibility-change", { next, windowY: window.scrollY })
+        recordScrollDiagnostic("header-scroll", "visibility-change", { next, windowY: window.scrollY, trigger: event?.type ?? "initial-frame" })
         lastVisibilityRef.current = next
         setIsPastTop(next)
       }
