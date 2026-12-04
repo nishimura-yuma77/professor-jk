@@ -7,6 +7,7 @@ type Visual = {
 type SummaryReport = Pick<ReturnType<typeof readScrollDiagnostics>, "timingProbe" | "milestones" | "droppedEntries"> & {
   revealAttempts?: ReturnType<typeof readScrollDiagnostics>["revealAttempts"]
   worksConditions?: ReturnType<typeof readScrollDiagnostics>["worksConditions"]
+  comparison?: ReturnType<typeof readScrollDiagnostics>["comparison"]
   version: string; time: number
   scroll: { y: number; viewportHeight?: number }
   header: { visual: Visual | null }
@@ -68,10 +69,11 @@ export function formatScrollDiagnosticSummary(report: SummaryReport) {
     return count === 0 ? "未到達（0回）" : `${gap === undefined ? "間隔不明" : `観測最大${Math.round(gap)}ms`}／${count}回`
   }
   const lines = [
-    `診断${report.version.replace("scroll-diagnostics-", "").slice(0, 16)}／計測：${phase}${elapsed}`,
+    `診断${report.version.replace("scroll-diagnostics-", "").slice(0, 16)}${report.comparison?.enabled ? `／条件${report.comparison.caseId}(${report.comparison.label})` : ""}／計測：${phase}${elapsed}`,
     `rAF：${metric(probe?.rafCallbacks, probe?.maxRafGapMs)}`,
     `タイマー：${metric(probe?.timerCallbacks, probe?.maxTimerGapMs)}`,
   ]
+  if (report.comparison?.enabled) lines.push(`GA：${report.comparison.analyticsStatus}／計測中メニュー更新：${report.comparison.menuCommitsDuringProbe ?? "未計測"}回`)
   if (probe) lines.push(`${probe.status === "running" ? "前回から" : "終了時の待ち"}：rAF ${probe.sinceLastRafMs}ms／タイマー ${probe.sinceLastTimerMs}ms`)
   lines.push(`長時間タスク：${!probe ? "未計測" : probe.longTaskSupported ? `${probe.longTasks}件` : "非対応"}`)
   if (report.revealAttempts) {

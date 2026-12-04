@@ -1,3 +1,5 @@
+import { getScrollComparison } from "./scrollComparison.ts"
+
 type DiagnosticData = Record<string, unknown>
 type DiagnosticEntry = { time: number; target: string; event: string; data: DiagnosticData }
 
@@ -6,6 +8,8 @@ const entries: DiagnosticEntry[] = []
 const states: Record<string, DiagnosticData> = {}
 let enabled: boolean | undefined
 let droppedEntries = 0
+let menuCommits = 0
+let analyticsStatus: "not-requested" | "loading" | "loaded" | "error" | "disabled" = "not-requested"
 type RevealMilestone = { requestedAt?: number; startedAt?: number }
 const milestones: { header: RevealMilestone; works: RevealMilestone } = { header: {}, works: {} }
 type RevealTarget = "header" | "works"
@@ -32,6 +36,7 @@ type TimingProbe = {
   startedAt: number; durationMs: number; timerIntervalMs: number
   rafCallbacks: number; timerCallbacks: number; lastRafAt: number; lastTimerAt: number
   maxRafGapMs: number; maxTimerGapMs: number; longTasks: number; longTaskSupported: boolean
+  menuCommitsAtStart: number; menuCommitsDuring?: number
 }
 let timingProbe: TimingProbe | null = null
 
@@ -45,6 +50,13 @@ export function isScrollDiagnosticsEnabled() {
 export function recordScrollDiagnostic(target: string, event: string, data: DiagnosticData = {}) {
   if (!isScrollDiagnosticsEnabled()) return
   const time = performance.now()
+  if (target === "header-menu" && event === "commit") menuCommits++
+  if (target === "analytics") {
+    if (event === "decision" && data.enabled === false) analyticsStatus = "disabled"
+    if (event === "decision" && data.enabled === true && analyticsStatus === "not-requested") analyticsStatus = "loading"
+    if (event === "loaded") analyticsStatus = "loaded"
+    if (event === "error") analyticsStatus = "error"
+  }
   // 詳細イベントが上限で省略されても、現在の表示要求から再生要求までの時刻は保持する。
   if (target === "header-scroll" && event === "visibility-change") {
     milestones.header = data.next === true ? { requestedAt: time } : {}
@@ -153,6 +165,8 @@ export function traceVisual(element: HTMLElement, event: string, data: Diagnosti
 export function readScrollDiagnostics() {
   const now = performance.now()
   return { entries: [...entries], states: { ...states }, droppedEntries,
+    comparison: { ...getScrollComparison(), analyticsStatus, menuCommits,
+      menuCommitsDuringProbe: timingProbe ? timingProbe.menuCommitsDuring ?? menuCommits - timingProbe.menuCommitsAtStart : undefined },
     milestones: { header: { ...milestones.header }, works: { ...milestones.works } },
     revealAttempts: { header: revealAttempts.header ? { ...revealAttempts.header } : null, works: revealAttempts.works ? { ...revealAttempts.works } : null },
     recentRevealAttempts: recentAttempts.map((attempt) => ({ ...attempt })),
@@ -175,6 +189,7 @@ export function startScrollTimingProbe() {
     status: "running", startedAt, durationMs: 6000, timerIntervalMs: 200,
     rafCallbacks: 0, timerCallbacks: 0, lastRafAt: startedAt, lastTimerAt: startedAt,
     maxRafGapMs: 0, maxTimerGapMs: 0, longTasks: 0,
+    menuCommitsAtStart: menuCommits,
     longTaskSupported: typeof PerformanceObserver !== "undefined" && (PerformanceObserver.supportedEntryTypes?.includes("longtask") ?? false),
   }
   timingProbe = probe
@@ -187,6 +202,7 @@ export function startScrollTimingProbe() {
     active = false
     probe.status = status
     probe.endedAt = performance.now()
+    probe.menuCommitsDuring = menuCommits - probe.menuCommitsAtStart
     if (frame !== undefined) cancelAnimationFrame(frame)
     if (timer !== undefined) window.clearTimeout(timer)
     window.clearTimeout(deadline)

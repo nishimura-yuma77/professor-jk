@@ -3,6 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { isScrollDiagnosticsEnabled, readScrollDiagnostics, recordScrollDiagnostic, startScrollTimingProbe } from "@/lib/scrollDiagnostics"
 import { formatScrollDiagnosticSummary } from "@/lib/scrollDiagnosticSummary"
+import { getScrollComparison } from "@/lib/scrollComparison"
 import style from "@/styles/feature/ScrollDiagnostics.module.scss"
 
 function inspect(element: HTMLElement | null) {
@@ -102,6 +103,7 @@ export default function ScrollDiagnostics() {
 
   const text = report ? JSON.stringify(report, null, 2) : ""
   const summary = report ? formatScrollDiagnosticSummary(report) : ""
+  const comparison = available ? getScrollComparison() : null
   useLayoutEffect(() => {
     const field = summaryRef.current
     if (!field) return
@@ -132,6 +134,13 @@ export default function ScrollDiagnostics() {
       <section id="scroll-diagnostic-report" hidden={!report}>
         {report && <>
           <h2>スクロール診断 v3</h2>
+          <p>比較条件{comparison?.caseId}：{comparison?.label}（変更は再読み込みで反映）</p>
+          <nav className={style.caseLinks} aria-label="比較条件の切替">
+            {/* _topはサイト内SPA遷移の捕捉対象外。条件切替は必ずdocumentを再読み込みする。 */}
+            {([["A", "共通対照"], ["B", "メニュー"], ["C", "inert"], ["D", "GAなし"]] as const).map(([id, label]) => (
+              <a key={id} href={`?scroll-debug=1&scroll-case=${id}`} target="_top" aria-current={comparison?.caseId === id ? "page" : undefined}>{id} {label}</a>
+            ))}
+          </nav>
           <p>最初のスクロールから6秒間計測します。「待ち」は更新・DOM処理等を含み、readyは設定後の通知待ちです。描画完了は示しません。</p>
           <p>Slackには短い診断サマリーを貼ってください。</p>
           <div className={style.actions}>
