@@ -32,7 +32,7 @@ function snapshot() {
       opacity: css.opacity, visibility: css.visibility, display: css.display, clipPath: css.clipPath })
   }
   return {
-    version: "scroll-diagnostics-v2",
+    version: "scroll-diagnostics-v3",
     time: Math.round(performance.now()), hidden: document.hidden,
     scroll: { x: window.scrollX, y: window.scrollY, documentTop: document.scrollingElement?.scrollTop,
       viewportTop: viewport?.pageTop, viewportOffset: viewport?.offsetTop, viewportHeight: viewport?.height },
@@ -131,8 +131,8 @@ export default function ScrollDiagnostics() {
       </button>
       <section id="scroll-diagnostic-report" hidden={!report}>
         {report && <>
-          <h2>スクロール診断 v2</h2>
-          <p>最初のスクロールから6秒間、タイマーと描画フレームの間隔を計測します。数値は計算上の状態で、描画完了は示しません。</p>
+          <h2>スクロール診断 v3</h2>
+          <p>最初のスクロールから6秒間計測します。「待ち」は更新・DOM処理等を含み、readyは設定後の通知待ちです。描画完了は示しません。</p>
           <p>Slackには短い診断サマリーを貼ってください。</p>
           <div className={style.actions}>
             <button type="button" onClick={capture}>再記録</button>

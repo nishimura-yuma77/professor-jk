@@ -1,10 +1,12 @@
-import type { readScrollDiagnostics } from "./scrollDiagnostics.ts"
+import type { readScrollDiagnostics, RevealAttempt } from "./scrollDiagnostics.ts"
 
 type Visual = {
   opacity: string; visibility: string; display: string; top: number; bottom: number
   animations: { state: string; pending: boolean }[]
 }
 type SummaryReport = Pick<ReturnType<typeof readScrollDiagnostics>, "timingProbe" | "milestones" | "droppedEntries"> & {
+  revealAttempts?: ReturnType<typeof readScrollDiagnostics>["revealAttempts"]
+  worksConditions?: ReturnType<typeof readScrollDiagnostics>["worksConditions"]
   version: string; time: number
   scroll: { y: number; viewportHeight?: number }
   header: { visual: Visual | null }
@@ -29,6 +31,33 @@ function latency(milestone: SummaryReport["milestones"]["header"]) {
   return elapsed < 0 ? "時刻不整合" : `${Math.round(elapsed)}ms`
 }
 
+function interval(start: number | undefined, end: number | undefined, missing = "未到達") {
+  if (start === undefined) return "未到達"
+  if (end === undefined) return missing
+  return end < start ? "不整合" : String(Math.round(end - start))
+}
+
+function attemptSummary(name: string, attempt: RevealAttempt | null, visual: Visual | null, viewportHeight?: number) {
+  if (!attempt) return `${name}：${visualState(visual, viewportHeight)}／要求未記録`
+  const labels: Record<RevealAttempt["status"], string> = {
+    requested: "要求中", entered: "入口到達", setting: "設定中", ready: "ready通知", finished: "終了",
+    withdrawn: "撤回", cancelled: "取消", superseded: "置換", rejected: "失敗",
+  }
+  const wait = attempt.requestedAt === undefined ? "元時刻なし" : interval(attempt.requestedAt, attempt.enteredAt)
+  const read = attempt.target === "works" ? "なし" : interval(attempt.styleReadStartedAt, attempt.styleReadEndedAt)
+  const total = attempt.requestedAt === undefined ? "元時刻なし" : interval(attempt.requestedAt, attempt.readyAt, "未通知")
+  const duration = (start: number | undefined, end: number | undefined) => start !== undefined && end !== undefined ? end - start : undefined
+  const parts = [duration(attempt.requestedAt, attempt.enteredAt),
+    attempt.target === "works" ? 0 : duration(attempt.styleReadStartedAt, attempt.styleReadEndedAt),
+    duration(attempt.opacityStartedAt, attempt.opacityEndedAt), duration(attempt.transformStartedAt, attempt.transformEndedAt),
+    duration(attempt.setupEndedAt, attempt.readyAt)]
+  const totalMs = duration(attempt.requestedAt, attempt.readyAt)
+  const complete = totalMs !== undefined && parts.every((part) => part !== undefined && part >= 0)
+  const residual = complete ? totalMs - parts.reduce<number>((sum, part) => sum + (part ?? 0), 0) : undefined
+  const other = residual === undefined ? "未算出" : residual < -0.01 ? "不整合" : Math.max(0, Math.round(residual))
+  return `${name}#${attempt.id}(${labels[attempt.status]}/${visualState(visual, viewportHeight)})：待ち${wait} 読取${read} α設定${interval(attempt.opacityStartedAt, attempt.opacityEndedAt)} 移動設定${interval(attempt.transformStartedAt, attempt.transformEndedAt)} 設定後ready${interval(attempt.setupEndedAt, attempt.readyAt, "未通知")} 他${other} 計${total}(ms)`
+}
+
 // JSON全文を貼れないチャット向け。未知・未開始・コールバック未到達を0msと混同しない。
 export function formatScrollDiagnosticSummary(report: SummaryReport) {
   const probe = report.timingProbe
@@ -44,10 +73,26 @@ export function formatScrollDiagnosticSummary(report: SummaryReport) {
     `タイマー：${metric(probe?.timerCallbacks, probe?.maxTimerGapMs)}`,
   ]
   if (probe) lines.push(`${probe.status === "running" ? "前回から" : "終了時の待ち"}：rAF ${probe.sinceLastRafMs}ms／タイマー ${probe.sinceLastTimerMs}ms`)
+  lines.push(`長時間タスク：${!probe ? "未計測" : probe.longTaskSupported ? `${probe.longTasks}件` : "非対応"}`)
+  if (report.revealAttempts) {
+    lines.push(
+      attemptSummary("ヘッダー", report.revealAttempts.header, report.header.visual, report.scroll.viewportHeight),
+      attemptSummary("WORKS", report.revealAttempts.works, report.works.visual, report.scroll.viewportHeight),
+    )
+    const conditions = report.worksConditions
+    const first = conditions?.titleCompleteAt === undefined && conditions?.deadlineFiredAt === undefined ? "通知待ち"
+      : (conditions?.titleCompleteAt ?? Infinity) < (conditions?.deadlineFiredAt ?? Infinity) ? "文字通知先行"
+      : (conditions?.titleCompleteAt ?? Infinity) > (conditions?.deadlineFiredAt ?? Infinity) ? "期限通知先行" : "同時記録"
+    lines.push(`WORKS期限：予定${conditions?.plannedWaitMs === undefined ? "未設定" : `${conditions.plannedWaitMs}ms`}／通知遅れ${conditions?.deadlineDelayMs === undefined ? "未通知" : `${Math.round(conditions.deadlineDelayMs)}ms`}（${first}）`)
+    lines.push("他=区間外、計=要求→ready通知")
+  } else {
+    // 保存済みのv2スナップショットも要約可能にしておく。
+    lines.push(
+      `ヘッダー：${visualState(report.header.visual, report.scroll.viewportHeight)}／表示要求→再生要求：${latency(report.milestones.header)}`,
+      `WORKS：${visualState(report.works.visual, report.scroll.viewportHeight)}／進入検知→再生要求：${latency(report.milestones.works)}`,
+    )
+  }
   lines.push(
-    `長時間タスク：${!probe ? "未計測" : probe.longTaskSupported ? `${probe.longTasks}件` : "非対応"}`,
-    `ヘッダー：${visualState(report.header.visual, report.scroll.viewportHeight)}／表示要求→再生要求：${latency(report.milestones.header)}`,
-    `WORKS：${visualState(report.works.visual, report.scroll.viewportHeight)}／進入検知→再生要求：${latency(report.milestones.works)}`,
     `見出し：${(report.works.title || "未開始").slice(0, 24)}`,
     `位置：${Math.round(report.scroll.y)}px／ログ省略：${report.droppedEntries}件`,
     "※計算値であり描画完了の保証ではありません",

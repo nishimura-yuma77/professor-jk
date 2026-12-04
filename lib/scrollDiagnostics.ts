@@ -8,6 +8,24 @@ let enabled: boolean | undefined
 let droppedEntries = 0
 type RevealMilestone = { requestedAt?: number; startedAt?: number }
 const milestones: { header: RevealMilestone; works: RevealMilestone } = { header: {}, works: {} }
+type RevealTarget = "header" | "works"
+export type RevealAttempt = {
+  id: number; target: RevealTarget
+  source: "scroll" | "conditions" | "effect-only"
+  status: "requested" | "entered" | "setting" | "ready" | "finished" | "withdrawn" | "cancelled" | "superseded" | "rejected"
+  requestedAt?: number; enteredAt?: number; styleReadStartedAt?: number; styleReadEndedAt?: number
+  apiRequestedAt?: number; opacityStartedAt?: number; opacityEndedAt?: number
+  transformStartedAt?: number; transformEndedAt?: number; setupEndedAt?: number
+  readyAt?: number; finishedAt?: number; cancelledAt?: number; rejectedAt?: number
+}
+type RevealStage = Exclude<keyof RevealAttempt, "id" | "target" | "source" | "status" | "requestedAt">
+const revealAttempts: Record<RevealTarget, RevealAttempt | null> = { header: null, works: null }
+const recentAttempts: RevealAttempt[] = []
+let nextAttemptId = 0
+let worksConditions: {
+  contentAt?: number; titleCompleteAt?: number; deadlineScheduledAt?: number
+  deadlineDueAt?: number; deadlineFiredAt?: number; plannedWaitMs?: number
+} = {}
 type TimingProbe = {
   status: "running" | "finished" | "cancelled"
   endedAt?: number
@@ -26,7 +44,7 @@ export function isScrollDiagnosticsEnabled() {
 
 export function recordScrollDiagnostic(target: string, event: string, data: DiagnosticData = {}) {
   if (!isScrollDiagnosticsEnabled()) return
-  const time = Math.round(performance.now())
+  const time = performance.now()
   // 詳細イベントが上限で省略されても、現在の表示要求から再生要求までの時刻は保持する。
   if (target === "header-scroll" && event === "visibility-change") {
     milestones.header = data.next === true ? { requestedAt: time } : {}
@@ -46,6 +64,84 @@ export function recordScrollDiagnostic(target: string, event: string, data: Diag
   if (event === "state") states[target] = data
   entries.push({ time, target, event, data })
   if (entries.length > LIMIT) { entries.shift(); droppedEntries++ }
+  trackRevealSources(target, event, data, time)
+}
+
+function requestReveal(target: RevealTarget, source: RevealAttempt["source"], requestedAt?: number) {
+  const previous = revealAttempts[target]
+  if (previous && !["finished", "cancelled", "rejected"].includes(previous.status)) previous.status = "superseded"
+  const attempt: RevealAttempt = { id: ++nextAttemptId, target, source, status: "requested", requestedAt }
+  revealAttempts[target] = attempt
+  recentAttempts.push(attempt)
+  if (recentAttempts.length > 12) recentAttempts.shift()
+  recordScrollDiagnostic(target, "reveal-request", { attemptId: attempt.id, source, requestedAt })
+  return attempt
+}
+
+function trackRevealSources(target: string, event: string, data: DiagnosticData, time: number) {
+  if (target === "header-scroll" && event === "visibility-change") {
+    if (data.next === true) requestReveal("header", "scroll", time)
+    else {
+      const attempt = revealAttempts.header
+      if (attempt && !["finished", "cancelled", "rejected"].includes(attempt.status)) attempt.status = "withdrawn"
+    }
+  }
+  if (target === "works-content" && event === "intersection" && data.intersecting === true) worksConditions.contentAt ??= time
+  if (target === "works-title" && event === "complete-callback") worksConditions.titleCompleteAt ??= time
+  if (target === "works-title" && event === "deadline-scheduled" && typeof data.duration === "number") {
+    worksConditions.deadlineScheduledAt = time
+    worksConditions.plannedWaitMs = data.duration
+    worksConditions.deadlineDueAt = time + data.duration
+  }
+  if (target === "works-title" && event === "deadline-passed") worksConditions.deadlineFiredAt ??= time
+  if (!revealAttempts.works && worksConditions.contentAt !== undefined) {
+    const titleReadyAt = Math.min(worksConditions.titleCompleteAt ?? Infinity, worksConditions.deadlineFiredAt ?? Infinity)
+    if (Number.isFinite(titleReadyAt)) requestReveal("works", "conditions", Math.max(worksConditions.contentAt, titleReadyAt))
+  }
+}
+
+export function resetRevealDiagnostics(target: RevealTarget) {
+  if (!isScrollDiagnosticsEnabled()) return
+  const previous = revealAttempts[target]
+  if (previous && !["finished", "cancelled", "rejected"].includes(previous.status)) previous.status = "superseded"
+  revealAttempts[target] = null
+  milestones[target] = {}
+  if (target === "works") worksConditions = {}
+  recordScrollDiagnostic(target, "reveal-reset")
+}
+
+// 入口までの時間には更新待ち・DOM更新・先行cleanupなどを含む。React単体の時間ではない。
+export function enterRevealEffect(target: RevealTarget, visible: boolean) {
+  if (!isScrollDiagnosticsEnabled()) return undefined
+  if (!visible) {
+    const previous = revealAttempts[target]
+    if (previous && !["finished", "cancelled", "rejected"].includes(previous.status)) previous.status = "withdrawn"
+    return undefined
+  }
+  let attempt = revealAttempts[target]
+  if (!attempt || attempt.enteredAt !== undefined || attempt.status !== "requested") attempt = requestReveal(target, "effect-only")
+  markRevealStage(attempt.id, "enteredAt")
+  return attempt.id
+}
+
+export function markRevealStage(id: number | undefined, stage: RevealStage, data: DiagnosticData = {}) {
+  if (id === undefined || !isScrollDiagnosticsEnabled()) return
+  const time = performance.now()
+  // もう一方の対象の要求が増えて履歴から押し出されても、現在の要求は追跡し続ける。
+  const current = Object.values(revealAttempts).find((candidate) => candidate?.id === id)
+  const attempt = current ?? recentAttempts.find((candidate) => candidate.id === id)
+  const terminal = attempt && (["cancelled", "superseded", "rejected"].includes(attempt.status)
+    || (attempt.status === "finished" && stage !== "readyAt"))
+  const stale = !attempt || current?.id !== id || terminal || (attempt.status === "withdrawn" && stage !== "cancelledAt")
+  recordScrollDiagnostic(attempt?.target ?? "reveal", "reveal-stage", { attemptId: id, stage, stageAt: time, stale, ...data })
+  if (stale || !attempt) return
+  attempt[stage] = time
+  if (stage === "enteredAt") attempt.status = "entered"
+  if (stage === "apiRequestedAt") attempt.status = "setting"
+  if (stage === "readyAt" && attempt.status !== "finished") attempt.status = "ready"
+  if (stage === "finishedAt") attempt.status = "finished"
+  if (stage === "cancelledAt") attempt.status = "cancelled"
+  if (stage === "rejectedAt") attempt.status = "rejected"
 }
 
 export function traceVisual(element: HTMLElement, event: string, data: DiagnosticData = {}) {
@@ -58,6 +154,12 @@ export function readScrollDiagnostics() {
   const now = performance.now()
   return { entries: [...entries], states: { ...states }, droppedEntries,
     milestones: { header: { ...milestones.header }, works: { ...milestones.works } },
+    revealAttempts: { header: revealAttempts.header ? { ...revealAttempts.header } : null, works: revealAttempts.works ? { ...revealAttempts.works } : null },
+    recentRevealAttempts: recentAttempts.map((attempt) => ({ ...attempt })),
+    worksConditions: { ...worksConditions,
+      deadlineDelayMs: worksConditions.deadlineFiredAt !== undefined && worksConditions.deadlineDueAt !== undefined
+        ? Math.max(0, worksConditions.deadlineFiredAt - worksConditions.deadlineDueAt) : undefined,
+    },
     timingProbe: timingProbe ? { ...timingProbe,
       sinceLastRafMs: Math.round((timingProbe.endedAt ?? now) - timingProbe.lastRafAt),
       sinceLastTimerMs: Math.round((timingProbe.endedAt ?? now) - timingProbe.lastTimerAt),

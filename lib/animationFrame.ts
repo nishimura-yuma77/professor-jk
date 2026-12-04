@@ -1,4 +1,4 @@
-import { traceVisual } from "./scrollDiagnostics.ts"
+import { markRevealStage, traceVisual } from "./scrollDiagnostics.ts"
 
 type FrameListener = (elapsed: number) => void
 
@@ -148,15 +148,20 @@ function createVisualAnimations(
   from: VisualState,
   to: VisualState,
   duration: number,
+  attemptId?: number,
 ) {
-  return [
-    element.animate([{ opacity: from.opacity }, { opacity: to.opacity }], {
-      duration, easing: "linear", fill: "both",
-    }),
-    element.animate([{ transform: from.transform }, { transform: to.transform }], {
-      duration, easing: "cubic-bezier(0.16, 1, 0.3, 1)", fill: "both",
-    }),
-  ]
+  markRevealStage(attemptId, "opacityStartedAt")
+  const opacity = element.animate([{ opacity: from.opacity }, { opacity: to.opacity }], {
+    duration, easing: "linear", fill: "both",
+  })
+  markRevealStage(attemptId, "opacityEndedAt")
+  markRevealStage(attemptId, "transformStartedAt")
+  const transform = element.animate([{ transform: from.transform }, { transform: to.transform }], {
+    duration, easing: "cubic-bezier(0.16, 1, 0.3, 1)", fill: "both",
+  })
+  markRevealStage(attemptId, "transformEndedAt")
+  markRevealStage(attemptId, "setupEndedAt")
+  return [opacity, transform]
 }
 
 // 通常再生ではブラウザーが時間を進める。名前のフェードは手動シークしない。
@@ -166,11 +171,27 @@ export function playNativeVisual(
   to: VisualState,
   duration: number,
   complete: () => void = () => {},
+  attemptId?: number,
 ) {
   const motion = window.matchMedia("(prefers-reduced-motion: reduce)")
+  markRevealStage(attemptId, "apiRequestedAt")
   traceVisual(element, "native-start", { from, to, duration: motion.matches ? 1 : duration })
-  const animations = createVisualAnimations(element, from, to, motion.matches ? 1 : duration)
+  let animations: Animation[]
+  try {
+    animations = createVisualAnimations(element, from, to, motion.matches ? 1 : duration, attemptId)
+  } catch (error) {
+    markRevealStage(attemptId, "rejectedAt", { phase: "setup", error: String(error) })
+    throw error
+  }
   let active = true
+  if (attemptId !== undefined) {
+    // readyは通知時刻であり、ブラウザーの最初の描画時刻ではない。
+    void Promise.all(animations.map((animation) => animation.ready)).then(() => {
+      markRevealStage(attemptId, "readyAt")
+    }, (error: unknown) => {
+      markRevealStage(attemptId, "rejectedAt", { phase: "ready", error: String(error), expected: !active })
+    })
+  }
   const reduceMotion = () => {
     if (motion.matches) animations.forEach((animation) => animation.finish())
   }
@@ -178,6 +199,7 @@ export function playNativeVisual(
 
   const cancel = (reason: "cleanup" | "animation-rejection" = "cleanup") => {
     if (!active) return
+    markRevealStage(attemptId, "cancelledAt", { reason })
     active = false
     motion.removeEventListener("change", reduceMotion)
     const current = getComputedStyle(element)
@@ -190,6 +212,7 @@ export function playNativeVisual(
 
   void Promise.all(animations.map((animation) => animation.finished)).then(() => {
     if (!active) return
+    markRevealStage(attemptId, "finishedAt")
     active = false
     motion.removeEventListener("change", reduceMotion)
     element.style.opacity = String(to.opacity)
@@ -198,6 +221,7 @@ export function playNativeVisual(
     animations.forEach((animation) => animation.cancel())
     complete()
   }, (error: unknown) => {
+    markRevealStage(attemptId, "rejectedAt", { phase: "finished", error: String(error), expected: !active })
     traceVisual(element, "native-rejected", { error: String(error), expected: !active })
     cancel("animation-rejection")
   })

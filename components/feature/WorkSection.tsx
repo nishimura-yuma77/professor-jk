@@ -7,7 +7,7 @@ import ArchiveLink from "@/components/ui/ArchiveLink"
 import useIntersectionObserver from "@/hooks/useIntersectionObserver"
 import { playNativeVisual } from "@/lib/animationFrame"
 import { SECTION_TITLE_CHARACTER_DELAY_MS } from "@/const/animation"
-import { recordScrollDiagnostic } from "@/lib/scrollDiagnostics"
+import { enterRevealEffect, recordScrollDiagnostic, resetRevealDiagnostics } from "@/lib/scrollDiagnostics"
 import style from "@/styles/feature/WorkSection.module.scss"
 
 const TITLE = "001_WORKS"
@@ -22,8 +22,9 @@ export default function WorkSection({ children }: { children: ReactNode }) {
   const recordCount = String(Children.count(children)).padStart(2, "0")
 
   useLayoutEffect(() => {
+    if (!isVisible) { resetRevealDiagnostics("works"); return }
     const content = contentRef.current
-    if (!isVisible || !content) return
+    if (!content) return
     // 見出し中に開始姿勢を置く。フレームが疎な環境で二重rAF待ちを追加しない。
     content.style.visibility = "visible"
     content.style.opacity = "0.001"
@@ -47,11 +48,13 @@ export default function WorkSection({ children }: { children: ReactNode }) {
   }, [isVisible, isContentInView, isContentVisible, isTitleDeadlinePassed, shouldReveal])
 
   useLayoutEffect(() => {
+    if (!shouldReveal) return
+    const attemptId = enterRevealEffect("works", true)
     const content = contentRef.current
-    if (!shouldReveal || !content) return
+    if (!content) return
     return playNativeVisual(content,
       { opacity: 0.001, transform: "translateY(0.75rem)" },
-      { opacity: 1, transform: "translateY(0)" }, 400)
+      { opacity: 1, transform: "translateY(0)" }, 400, () => {}, attemptId)
   }, [shouldReveal, contentRef])
 
   return (

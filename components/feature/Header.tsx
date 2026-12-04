@@ -17,7 +17,7 @@ import Logo from "@/components/ui/Logo"
 import useBodyScrollLock from "@/hooks/useBodyScrollLock"
 import useHeaderScrollVisibility from "@/hooks/useHeaderScrollVisibility"
 import { playNativeVisual } from "@/lib/animationFrame"
-import { recordScrollDiagnostic } from "@/lib/scrollDiagnostics"
+import { enterRevealEffect, markRevealStage, recordScrollDiagnostic, resetRevealDiagnostics } from "@/lib/scrollDiagnostics"
 import { MENU_CHARACTER_DELAY_MS } from "@/const/animation"
 import { EXTERNAL_MENU, MENU } from "@/const/menu"
 
@@ -58,13 +58,21 @@ export default function Header({ revealOnScroll = false }: HeaderProps) {
   const isHeaderVisible = isScrollVisible || hasHeaderFocus || isRestoringFocus
 
   useLayoutEffect(() => {
+    if (revealOnScroll) resetRevealDiagnostics("header")
+  }, [revealOnScroll])
+
+  useLayoutEffect(() => {
     if (!revealOnScroll) return
+    const attemptId = enterRevealEffect("header", isHeaderVisible)
     const inner = headerRef.current?.querySelector<HTMLElement>(`.${style.inner}`)
     if (!inner) return
+    markRevealStage(attemptId, "styleReadStartedAt")
     const current = getComputedStyle(inner)
     const from = { opacity: current.opacity, transform: current.transform }
+    const visibility = current.visibility
+    markRevealStage(attemptId, "styleReadEndedAt")
     const to = { opacity: isHeaderVisible ? 1 : 0, transform: isHeaderVisible ? "translateY(0)" : "translateY(-100%)" }
-    recordScrollDiagnostic("header", "state", { visible: isHeaderVisible, from, to, windowY: window.scrollY, visibility: current.visibility })
+    recordScrollDiagnostic("header", "state", { visible: isHeaderVisible, from, to, windowY: window.scrollY, visibility, attemptId })
     if (!isHeaderVisible && Number(from.opacity) === 0) {
       inner.style.opacity = "0"
       inner.style.transform = to.transform
@@ -76,7 +84,7 @@ export default function Header({ revealOnScroll = false }: HeaderProps) {
     // 反転時もcleanupが保存した現在の位置・不透明度から通常再生する。
     return playNativeVisual(inner, from, to, 300, () => {
       if (!isHeaderVisible) inner.style.visibility = "hidden"
-    })
+    }, attemptId)
   }, [revealOnScroll, isHeaderVisible])
 
   useEffect(() => () => {
