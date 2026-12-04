@@ -4,7 +4,7 @@ import { useCallback, useLayoutEffect, useReducer, useRef } from "react"
 import { animateVisual, playPreparedNativeVisual, runFrameStep } from "@/lib/animationFrame"
 
 export const HERO_MOTION = {
-  wordmark: 550,
+  wordmark: 300,
   terminalOpening: 300,
   observer: 500,
   protocol: 650,
