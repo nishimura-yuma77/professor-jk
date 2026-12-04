@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { playNativeVisual, runFrameStep, subscribeToAnimationFrames } from "../lib/animationFrame.ts"
+import { playNativeVisual, playPreparedNativeVisual, runFrameStep, subscribeToAnimationFrames } from "../lib/animationFrame.ts"
 
 function environment(reducedMotion = false) {
   const original = Object.fromEntries(["window", "document", "requestAnimationFrame", "cancelAnimationFrame", "getComputedStyle"].map(key => [key, globalThis[key]]))
@@ -153,6 +153,61 @@ function nativeElement() {
 const settle = () => new Promise(resolve => setImmediate(resolve))
 const from = { opacity: 0, transform: "translateY(16px)" }
 const to = { opacity: 1, transform: "translateY(0)" }
+
+test("描画準備中は開始姿勢を保ち、描画機会を挟んで550msの通常再生を始める", async () => {
+  const env = environment()
+  const { element, records } = nativeElement()
+  let completed = 0
+  const preparedFrom = { ...from, opacity: 0.001 }
+  const stop = playPreparedNativeVisual(element, preparedFrom, to, 550, () => completed++)
+  try {
+    assert.deepEqual(element.style, { opacity: "0.001", transform: from.transform })
+    assert.equal(records.length, 0)
+    env.frame(0)
+    assert.equal(records.length, 0)
+    env.frame(1000)
+    assert.equal(records.length, 2)
+    assert(records.every(({ record, options }) => record.pauses === 0 && record.seeks === 0 && options.duration === 550))
+    records.forEach(({ animation }) => animation.finish())
+    await settle()
+    assert.equal(completed, 1)
+    assert.equal(element.style.opacity, "1")
+    assert.equal(env.frames.size, 0)
+  } finally { stop(); env.restore() }
+})
+
+test("描画準備のどちらのフレームで中断しても再生や完了通知を残さない", () => {
+  for (const afterFirstFrame of [false, true]) {
+    const env = environment()
+    const { element, records } = nativeElement()
+    let completed = 0
+    const stop = playPreparedNativeVisual(element, from, to, 550, () => completed++)
+    try {
+      if (afterFirstFrame) env.frame(0)
+      stop()
+      env.frame(16)
+      env.frame(32)
+      assert.equal(records.length, 0)
+      assert.equal(completed, 0)
+      assert.equal(env.frames.size, 0)
+    } finally { stop(); env.restore() }
+  }
+})
+
+test("Reduced Motionでは描画準備の待機を挟まない", async () => {
+  const env = environment(true)
+  const { element, records } = nativeElement()
+  let completed = 0
+  const stop = playPreparedNativeVisual(element, from, to, 550, () => completed++)
+  try {
+    assert.equal(env.frames.size, 0)
+    assert.equal(records.length, 2)
+    assert(records.every(({ options }) => options.duration === 1))
+    records.forEach(({ animation }) => animation.finish())
+    await settle()
+    assert.equal(completed, 1)
+  } finally { stop(); env.restore() }
+})
 
 test("通常再生はpauseや時刻書き込みをせず、両アニメーションの完了を一度だけ通知する", async () => {
   const env = environment()

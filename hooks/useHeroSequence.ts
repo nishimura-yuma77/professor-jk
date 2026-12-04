@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useLayoutEffect, useReducer, useRef } from "react"
-import { animateVisual, playNativeVisual, runFrameStep } from "@/lib/animationFrame"
+import { animateVisual, playPreparedNativeVisual, runFrameStep } from "@/lib/animationFrame"
 
 export const HERO_MOTION = {
   wordmark: 550,
@@ -51,8 +51,9 @@ export default function useHeroSequence(enabled: boolean) {
     const hold = (duration: number) => runFrameStep(duration, () => {}, advance)
 
     if (state.phase === "wordmark" && wordmarkRef.current) {
-      return playNativeVisual(wordmarkRef.current,
-        { opacity: 0, transform: "translate(-50%, 1rem)" },
+      // 完全透明による描画省略を避け、ほぼ不可視の開始姿勢で一度描画する機会を作る。
+      return playPreparedNativeVisual(wordmarkRef.current,
+        { opacity: 0.001, transform: "translate(-50%, 1rem)" },
         { opacity: 1, transform: "translate(-50%, 0)" }, HERO_MOTION.wordmark, advance)
     }
     if (state.phase === "terminal-opening" && terminalRef.current) {

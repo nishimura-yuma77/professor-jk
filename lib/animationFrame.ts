@@ -71,6 +71,33 @@ export function runFrameStep(duration: number, update: (time: number) => void, c
 
 type VisualState = { opacity: string | number; transform: string }
 
+// 開始姿勢を描画する機会を挟んでから、ブラウザーの通常再生を始める。
+// 二重rAFはPaint完了の保証ではなく、ワイプ終了と再生開始を同じ描画更新に載せないため。
+export function playPreparedNativeVisual(
+  element: HTMLElement,
+  from: VisualState,
+  to: VisualState,
+  duration: number,
+  complete: () => void = () => {},
+) {
+  element.style.opacity = String(from.opacity)
+  element.style.transform = from.transform
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    return playNativeVisual(element, from, to, duration, complete)
+  }
+
+  let stop = () => {}
+  let frame = requestAnimationFrame(() => {
+    frame = requestAnimationFrame(() => {
+      stop = playNativeVisual(element, from, to, duration, complete)
+    })
+  })
+  return () => {
+    cancelAnimationFrame(frame)
+    stop()
+  }
+}
+
 function createVisualAnimations(
   element: HTMLElement,
   from: VisualState,
