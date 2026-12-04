@@ -6,17 +6,18 @@ import TachieImage from "@/components/ui/TachieImage"
 import useIntersectionObserver from "@/hooks/useIntersectionObserver"
 import TypewriterText from "@/components/primitives/TypewriterText"
 import { PROFILE_FLAVOR_TEXT } from "@/const/profile"
-import { usePageTransitionReady } from "@/components/providers/PageTransitionProvider"
+import { usePageTransitionPhase } from "@/components/providers/PageTransitionProvider"
 import useHeroSequence, { HERO_MOTION } from "@/hooks/useHeroSequence"
 
 const TRANSFER_TEXT = "START TRANSFER PROTOCOL..."
 const ignoreNativeCompletion = () => {}
 
 export default function HeroSection() {
-  const isPageTransitionReady = usePageTransitionReady()
+  const pageTransitionPhase = usePageTransitionPhase()
   const { ref, isVisible } = useIntersectionObserver<HTMLDivElement>({ once: true, threshold: 0.1 })
-  const enabled = isVisible && isPageTransitionReady
-  const { phase, wordmarkRef, terminalRef, characterRef, identityRef, headlineRef, descriptionRef, completeProtocol } = useHeroSequence(enabled)
+  // 退場中のページでは止める。入場時はカバーが開く前から描画準備できるようにする。
+  const enabled = isVisible && pageTransitionPhase !== "covering" && pageTransitionPhase !== "covered"
+  const { phase, wordmarkRef, terminalRef, characterRef, identityRef, headlineRef, descriptionRef, completeProtocol } = useHeroSequence(enabled, pageTransitionPhase === "idle")
   const isHeadlineVisible = phase === "completed"
   const isConsoleVisible = ["terminal-opening", "observer", "protocol", "terminal-closing"].includes(phase)
   const isDetectionVisible = ["observer", "protocol", "terminal-closing"].includes(phase)

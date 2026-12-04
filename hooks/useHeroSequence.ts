@@ -2,9 +2,10 @@
 
 import { useCallback, useLayoutEffect, useReducer, useRef } from "react"
 import { animateVisual, playPreparedNativeVisual, runFrameStep } from "@/lib/animationFrame"
+import { usePageRevealCheck } from "@/components/providers/PageTransitionProvider"
 
 export const HERO_MOTION = {
-  wordmark: 300,
+  wordmark: 550,
   terminalOpening: 300,
   observer: 500,
   protocol: 650,
@@ -33,7 +34,7 @@ function reducer(state: SequenceState, event: SequenceEvent): SequenceState {
   return next ? { phase: next, protocolComplete: false } : state
 }
 
-export default function useHeroSequence(enabled: boolean) {
+export default function useHeroSequence(enabled: boolean, isPageTransitionReady: boolean) {
   const [state, dispatch] = useReducer(reducer, { phase: "wordmark", protocolComplete: false })
   const wordmarkRef = useRef<HTMLDivElement>(null)
   const terminalRef = useRef<HTMLDivElement>(null)
@@ -41,21 +42,28 @@ export default function useHeroSequence(enabled: boolean) {
   const identityRef = useRef<HTMLDivElement>(null)
   const headlineRef = useRef<HTMLHeadingElement>(null)
   const descriptionRef = useRef<HTMLDivElement>(null)
+  const isPageRevealedAt = usePageRevealCheck()
 
   const completeProtocol = useCallback(() => dispatch({ type: "protocol-complete" }), [])
 
-  // この一か所だけがHeroの段階を進める。CSS終了イベントや遅延タイマーは連鎖させない。
+  // カバーの裏で描画準備を済ませ、文字の領域が開き始めてから通常再生する。
+  // カバーの退場完了でこのeffectをやり直すと、フェードが途中から再スタートするため分離する。
   useLayoutEffect(() => {
-    if (!enabled) return
+    const wordmark = wordmarkRef.current
+    if (!enabled || state.phase !== "wordmark" || !wordmark) return
+    return playPreparedNativeVisual(wordmark,
+      { opacity: 0.001, transform: "translate(-50%, 1rem)" },
+      { opacity: 1, transform: "translate(-50%, 0)" }, HERO_MOTION.wordmark,
+      () => dispatch({ type: "advance", phase: "wordmark" }),
+      () => isPageRevealedAt(wordmark))
+  }, [enabled, state.phase, isPageRevealedAt])
+
+  // 後続の演出は、名前の完了とカバー全体の退場の両方を待って進める。
+  useLayoutEffect(() => {
+    if (!enabled || !isPageTransitionReady) return
     const advance = () => dispatch({ type: "advance", phase: state.phase })
     const hold = (duration: number) => runFrameStep(duration, () => {}, advance)
 
-    if (state.phase === "wordmark" && wordmarkRef.current) {
-      // 完全透明による描画省略を避け、ほぼ不可視の開始姿勢で一度描画する機会を作る。
-      return playPreparedNativeVisual(wordmarkRef.current,
-        { opacity: 0.001, transform: "translate(-50%, 1rem)" },
-        { opacity: 1, transform: "translate(-50%, 0)" }, HERO_MOTION.wordmark, advance)
-    }
     if (state.phase === "terminal-opening" && terminalRef.current) {
       return animateVisual(terminalRef.current,
         { opacity: 0, transform: "translate(-50%, calc(-50% + 0.5rem))" },
@@ -109,7 +117,7 @@ export default function useHeroSequence(enabled: boolean) {
         stopDescription()
       }
     }
-  }, [enabled, state.phase, state.protocolComplete])
+  }, [enabled, isPageTransitionReady, state.phase, state.protocolComplete])
 
   return { phase: state.phase, wordmarkRef, terminalRef, characterRef, identityRef, headlineRef, descriptionRef, completeProtocol }
 }

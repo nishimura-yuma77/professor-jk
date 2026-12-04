@@ -209,6 +209,47 @@ test("Reduced Motionでは描画準備の待機を挟まない", async () => {
   } finally { stop(); env.restore() }
 })
 
+test("描画準備後もカバーが開くまで時計を始めず、開いた時点から550msを再生する", async () => {
+  const env = environment()
+  const { element, records } = nativeElement()
+  let revealed = false
+  let completed = 0
+  const stop = playPreparedNativeVisual(element, from, to, 550, () => completed++, () => revealed)
+  try {
+    env.frame(0)
+    env.frame(16)
+    env.frame(2000)
+    assert.equal(records.length, 0)
+    assert.equal(completed, 0)
+    revealed = true
+    env.frame(2016)
+    assert.equal(records.length, 2)
+    assert(records.every(({ options }) => options.duration === 550))
+    records.forEach(({ animation }) => animation.finish())
+    await settle()
+    assert.equal(completed, 1)
+    assert.equal(env.frames.size, 0)
+  } finally { stop(); env.restore() }
+})
+
+test("カバーの退場待ちでキャンセルした演出は、後でカバーが開いても再生しない", () => {
+  const env = environment()
+  const { element, records } = nativeElement()
+  let revealed = false
+  let completed = 0
+  const stop = playPreparedNativeVisual(element, from, to, 550, () => completed++, () => revealed)
+  try {
+    env.frame(0)
+    env.frame(16)
+    stop()
+    revealed = true
+    env.frame(1000)
+    assert.equal(records.length, 0)
+    assert.equal(completed, 0)
+    assert.equal(env.frames.size, 0)
+  } finally { stop(); env.restore() }
+})
+
 test("通常再生はpauseや時刻書き込みをせず、両アニメーションの完了を一度だけ通知する", async () => {
   const env = environment()
   const { element, records } = nativeElement()

@@ -72,13 +72,14 @@ export function runFrameStep(duration: number, update: (time: number) => void, c
 type VisualState = { opacity: string | number; transform: string }
 
 // 開始姿勢を描画する機会を挟んでから、ブラウザーの通常再生を始める。
-// 二重rAFはPaint完了の保証ではなく、ワイプ終了と再生開始を同じ描画更新に載せないため。
+// 二重rAFはPaint完了の保証ではない。準備中も開始条件を満たすまでは時計を進めない。
 export function playPreparedNativeVisual(
   element: HTMLElement,
   from: VisualState,
   to: VisualState,
   duration: number,
   complete: () => void = () => {},
+  canStart: () => boolean = () => true,
 ) {
   element.style.opacity = String(from.opacity)
   element.style.transform = from.transform
@@ -87,10 +88,15 @@ export function playPreparedNativeVisual(
   }
 
   let stop = () => {}
-  let frame = requestAnimationFrame(() => {
-    frame = requestAnimationFrame(() => {
+  const startWhenReady = () => {
+    if (canStart()) {
       stop = playNativeVisual(element, from, to, duration, complete)
-    })
+    } else {
+      frame = requestAnimationFrame(startWhenReady)
+    }
+  }
+  let frame = requestAnimationFrame(() => {
+    frame = requestAnimationFrame(startWhenReady)
   })
   return () => {
     cancelAnimationFrame(frame)
