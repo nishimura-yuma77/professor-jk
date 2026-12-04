@@ -6,6 +6,8 @@ const entries: DiagnosticEntry[] = []
 const states: Record<string, DiagnosticData> = {}
 let enabled: boolean | undefined
 let droppedEntries = 0
+type RevealMilestone = { requestedAt?: number; startedAt?: number }
+const milestones: { header: RevealMilestone; works: RevealMilestone } = { header: {}, works: {} }
 type TimingProbe = {
   status: "running" | "finished" | "cancelled"
   endedAt?: number
@@ -24,8 +26,25 @@ export function isScrollDiagnosticsEnabled() {
 
 export function recordScrollDiagnostic(target: string, event: string, data: DiagnosticData = {}) {
   if (!isScrollDiagnosticsEnabled()) return
+  const time = Math.round(performance.now())
+  // 詳細イベントが上限で省略されても、現在の表示要求から再生要求までの時刻は保持する。
+  if (target === "header-scroll" && event === "visibility-change") {
+    milestones.header = data.next === true ? { requestedAt: time } : {}
+  }
+  if (target === "header" && event === "state") {
+    if (data.visible === false) milestones.header = {}
+    else if (data.visible === true && milestones.header.requestedAt === undefined) milestones.header = { requestedAt: time }
+  }
+  if (target === "works-content" && event === "intersection" && data.intersecting === true) {
+    milestones.works.requestedAt ??= time
+  }
+  if ((target === "header" || target === "works") && event === "native-start") {
+    // この時刻はElement.animateへの再生要求。pending解除や最初の描画の時刻ではない。
+    const to = data.to as { opacity?: unknown } | undefined
+    if (to?.opacity === 1) milestones[target].startedAt = time
+  }
   if (event === "state") states[target] = data
-  entries.push({ time: Math.round(performance.now()), target, event, data })
+  entries.push({ time, target, event, data })
   if (entries.length > LIMIT) { entries.shift(); droppedEntries++ }
 }
 
@@ -38,6 +57,7 @@ export function traceVisual(element: HTMLElement, event: string, data: Diagnosti
 export function readScrollDiagnostics() {
   const now = performance.now()
   return { entries: [...entries], states: { ...states }, droppedEntries,
+    milestones: { header: { ...milestones.header }, works: { ...milestones.works } },
     timingProbe: timingProbe ? { ...timingProbe,
       sinceLastRafMs: Math.round((timingProbe.endedAt ?? now) - timingProbe.lastRafAt),
       sinceLastTimerMs: Math.round((timingProbe.endedAt ?? now) - timingProbe.lastTimerAt),

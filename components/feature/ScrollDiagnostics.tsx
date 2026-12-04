@@ -1,7 +1,8 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { isScrollDiagnosticsEnabled, readScrollDiagnostics, recordScrollDiagnostic, startScrollTimingProbe } from "@/lib/scrollDiagnostics"
+import { formatScrollDiagnosticSummary } from "@/lib/scrollDiagnosticSummary"
 import style from "@/styles/feature/ScrollDiagnostics.module.scss"
 
 function inspect(element: HTMLElement | null) {
@@ -49,6 +50,8 @@ export default function ScrollDiagnostics() {
   const [available, setAvailable] = useState(false)
   const [report, setReport] = useState<ReturnType<typeof snapshot> | null>(null)
   const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle")
+  const [copyTarget, setCopyTarget] = useState<"summary" | "details">("summary")
+  const summaryRef = useRef<HTMLTextAreaElement>(null)
 
   useEffect(() => {
     if (!isScrollDiagnosticsEnabled()) return
@@ -97,9 +100,29 @@ export default function ScrollDiagnostics() {
     }
   }, [])
 
+  const text = report ? JSON.stringify(report, null, 2) : ""
+  const summary = report ? formatScrollDiagnosticSummary(report) : ""
+  useLayoutEffect(() => {
+    const field = summaryRef.current
+    if (!field) return
+    field.style.height = "auto"
+    field.style.height = `${field.scrollHeight + field.offsetHeight - field.clientHeight}px`
+  }, [summary])
+
   if (!available) return null
   const capture = () => { setReport(snapshot()); setCopyState("idle") }
-  const text = report ? JSON.stringify(report, null, 2) : ""
+  const copy = async (target: "summary" | "details") => {
+    setCopyTarget(target)
+    try {
+      await navigator.clipboard.writeText(target === "summary" ? summary : text)
+      setCopyState("copied")
+    } catch {
+      setCopyState("failed")
+      const field = document.querySelector<HTMLTextAreaElement>(target === "summary" ? "#scroll-diagnostic-summary" : "#scroll-diagnostic-log")
+      field?.focus()
+      field?.select()
+    }
+  }
 
   return (
     <aside className={style.diagnostics} aria-label="スクロール診断" data-scroll-diagnostic-panel>
@@ -110,28 +133,24 @@ export default function ScrollDiagnostics() {
         {report && <>
           <h2>スクロール診断 v2</h2>
           <p>最初のスクロールから6秒間、タイマーと描画フレームの間隔を計測します。数値は計算上の状態で、描画完了は示しません。</p>
-          <dl>
-            <dt>スクロール位置</dt><dd>{Math.round(report.scroll.y)}px / body固定: {String(report.body.position === "fixed")}</dd>
-            <dt>ヘッダー</dt><dd>表示要求: {report.header.visible ?? "なし"} / 不透明度: {report.header.visual?.opacity ?? "対象なし"}</dd>
-            <dt>WORKS</dt><dd>見出し: {report.works.title || "未開始"} / 不透明度: {report.works.visual?.opacity ?? "対象なし"}</dd>
-            <dt>イベント記録</dt><dd>{report.entries.length}件 / 古い記録の省略: {report.droppedEntries}件</dd>
-          </dl>
+          <p>Slackには短い診断サマリーを貼ってください。</p>
           <div className={style.actions}>
             <button type="button" onClick={capture}>再記録</button>
-            <button type="button" onClick={async () => {
-              try { await navigator.clipboard.writeText(text); setCopyState("copied") }
-              catch {
-                setCopyState("failed")
-                const field = document.querySelector<HTMLTextAreaElement>("#scroll-diagnostic-log")
-                field?.focus()
-                field?.select()
-              }
-            }}>{copyState === "copied" ? "コピー済み" : "結果をコピー"}</button>
+            <button type="button" className={style.primary} onClick={() => copy("summary")}>
+              {copyState === "copied" && copyTarget === "summary" ? "サマリーをコピー済み" : "診断サマリーをコピー"}
+            </button>
           </div>
-          <textarea id="scroll-diagnostic-log" aria-label="診断ログ" readOnly value={text} rows={8} />
-          <p role="status">{copyState === "copied" ? "診断ログをコピーしました。" : copyState === "failed"
-            ? "自動コピーに失敗しました。選択されたログを長押ししてコピーしてください。"
-            : "コピーできない場合はログ欄を選択してコピーできます。"}</p>
+          <textarea ref={summaryRef} id="scroll-diagnostic-summary" aria-label="診断サマリー" readOnly value={summary} rows={8} />
+          <p role="status">{copyState === "copied" ? `${copyTarget === "summary" ? "診断サマリー" : "詳細ログ"}をコピーしました。` : copyState === "failed"
+            ? "自動コピーに失敗しました。選択された欄を長押ししてコピーしてください。"
+            : "コピーできない場合はサマリー欄を選択してコピーできます。"}</p>
+          <details className={style.details}>
+            <summary>詳細ログ（JSON）</summary>
+            <button type="button" onClick={() => copy("details")}>
+              {copyState === "copied" && copyTarget === "details" ? "詳細ログをコピー済み" : "詳細ログをコピー"}
+            </button>
+            <textarea id="scroll-diagnostic-log" aria-label="診断ログ" readOnly value={text} rows={8} />
+          </details>
         </>}
       </section>
     </aside>

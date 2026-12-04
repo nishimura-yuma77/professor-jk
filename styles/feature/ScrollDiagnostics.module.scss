@@ -33,11 +33,14 @@
 
   h2 { font-size: 1rem; }
   p { margin-top: 0.75rem; line-height: 1.6; }
-  dl { margin-block: 0.75rem; }
-  dt { margin-top: 0.5rem; color: var(--color-accent); }
-  dd { margin: 0; overflow-wrap: anywhere; }
   textarea { width: 100%; margin-top: 0.75rem; color: var(--color-text); background: var(--color-background); font-size: 1rem; }
   button:focus-visible, textarea:focus-visible { outline: 2px solid var(--color-accent-white); outline-offset: 2px; }
 }
 
-.actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.75rem; }
+.diagnostics .primary { background: var(--color-accent); color: var(--color-background); }
+.details {
+  margin-top: 0.75rem;
+  summary { min-height: 2.75rem; padding-block: 0.75rem; cursor: pointer; color: var(--color-accent); }
+  summary:focus-visible { outline: 2px solid var(--color-accent-white); outline-offset: 2px; }
+}
