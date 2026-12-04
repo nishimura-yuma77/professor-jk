@@ -9,6 +9,7 @@ import BlogSection from "@/components/feature/BlogSection";
 import DataSection from "@/components/feature/DataSection";
 import Footer from "@/components/feature/Footer";
 import PageBackground from "@/components/ui/PageBackground"
+import ScrollDiagnostics from "@/components/feature/ScrollDiagnostics"
 
 const homeWorks = [...WORKS].sort(
   (a, b) => Number(b.period === "現在") - Number(a.period === "現在")
@@ -28,6 +29,7 @@ export default function Home() {
         <DataSection />
       </PageBackground>
       <Footer />
+      <ScrollDiagnostics />
     </>
   );
 }

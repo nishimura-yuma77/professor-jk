@@ -1,3 +1,5 @@
+import { traceVisual } from "./scrollDiagnostics.ts"
+
 type FrameListener = (elapsed: number) => void
 
 const listeners = new Set<FrameListener>()
@@ -82,6 +84,7 @@ export function prepareNativeVisual(
 ) {
   element.style.opacity = String(from.opacity)
   element.style.transform = from.transform
+  traceVisual(element, "prepare", { from, to, duration })
   let ready = window.matchMedia("(prefers-reduced-motion: reduce)").matches
   let requested = false
   let active = true
@@ -92,21 +95,25 @@ export function prepareNativeVisual(
   }
   if (!ready) {
     frame = requestAnimationFrame(() => {
+      traceVisual(element, "prepare-first-frame")
       frame = requestAnimationFrame(() => {
         frame = null
         ready = true
+        traceVisual(element, "prepared")
         start()
       })
     })
   }
   return {
     play() {
+      traceVisual(element, "play-request", { active, requested, ready })
       if (!active || requested) return
       requested = true
       start()
     },
     cancel() {
       if (!active) return
+      traceVisual(element, "prepare-cancel", { ready, requested })
       active = false
       if (frame !== null) cancelAnimationFrame(frame)
       stop()
@@ -161,6 +168,7 @@ export function playNativeVisual(
   complete: () => void = () => {},
 ) {
   const motion = window.matchMedia("(prefers-reduced-motion: reduce)")
+  traceVisual(element, "native-start", { from, to, duration: motion.matches ? 1 : duration })
   const animations = createVisualAnimations(element, from, to, motion.matches ? 1 : duration)
   let active = true
   const reduceMotion = () => {
@@ -168,11 +176,13 @@ export function playNativeVisual(
   }
   motion.addEventListener("change", reduceMotion)
 
-  const cancel = () => {
+  const cancel = (reason: "cleanup" | "animation-rejection" = "cleanup") => {
     if (!active) return
     active = false
     motion.removeEventListener("change", reduceMotion)
     const current = getComputedStyle(element)
+    traceVisual(element, "native-cancel", { reason, opacity: current.opacity, transform: current.transform,
+      animations: animations.map((animation) => ({ state: animation.playState, time: animation.currentTime })) })
     element.style.opacity = current.opacity
     element.style.transform = current.transform
     animations.forEach((animation) => animation.cancel())
@@ -184,9 +194,13 @@ export function playNativeVisual(
     motion.removeEventListener("change", reduceMotion)
     element.style.opacity = String(to.opacity)
     element.style.transform = to.transform
+    traceVisual(element, "native-finished", { opacity: element.style.opacity, transform: element.style.transform })
     animations.forEach((animation) => animation.cancel())
     complete()
-  }, cancel)
+  }, (error: unknown) => {
+    traceVisual(element, "native-rejected", { error: String(error), expected: !active })
+    cancel("animation-rejection")
+  })
 
   return cancel
 }

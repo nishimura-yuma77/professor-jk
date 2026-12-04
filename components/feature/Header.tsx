@@ -17,6 +17,7 @@ import Logo from "@/components/ui/Logo"
 import useBodyScrollLock from "@/hooks/useBodyScrollLock"
 import useHeaderScrollVisibility from "@/hooks/useHeaderScrollVisibility"
 import { playNativeVisual, playPreparedNativeVisual } from "@/lib/animationFrame"
+import { recordScrollDiagnostic } from "@/lib/scrollDiagnostics"
 import { MENU_CHARACTER_DELAY_MS } from "@/const/animation"
 import { EXTERNAL_MENU, MENU } from "@/const/menu"
 
@@ -63,6 +64,7 @@ export default function Header({ revealOnScroll = false }: HeaderProps) {
     const current = getComputedStyle(inner)
     const from = { opacity: current.opacity, transform: current.transform }
     const to = { opacity: isHeaderVisible ? 1 : 0, transform: isHeaderVisible ? "translateY(0)" : "translateY(-100%)" }
+    recordScrollDiagnostic("header", "state", { visible: isHeaderVisible, from, to, windowY: window.scrollY, visibility: current.visibility })
     if (!isHeaderVisible && Number(from.opacity) === 0) {
       inner.style.opacity = "0"
       inner.style.transform = to.transform
@@ -197,7 +199,7 @@ export default function Header({ revealOnScroll = false }: HeaderProps) {
         }
       }}
     >
-      <div className={style.inner}>
+      <div className={style.inner} data-scroll-diagnostic="header">
         <div className={style.logo_area}>
           <span className={style.bar} aria-hidden="true" />
           <Logo />

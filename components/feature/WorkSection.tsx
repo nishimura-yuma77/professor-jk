@@ -6,11 +6,12 @@ import SectionTitle from "@/components/primitives/SectionTitle"
 import ArchiveLink from "@/components/ui/ArchiveLink"
 import useIntersectionObserver from "@/hooks/useIntersectionObserver"
 import { prepareNativeVisual } from "@/lib/animationFrame"
+import { recordScrollDiagnostic } from "@/lib/scrollDiagnostics"
 import style from "@/styles/feature/WorkSection.module.scss"
 
 export default function WorkSection({ children }: { children: ReactNode }) {
-  const { ref, isVisible } = useIntersectionObserver<HTMLDivElement>({ once: true, threshold: 0.1 })
-  const { ref: contentRef, isVisible: isContentInView } = useIntersectionObserver<HTMLDivElement>({ once: true, threshold: 0.1 })
+  const { ref, isVisible } = useIntersectionObserver<HTMLDivElement>({ once: true, threshold: 0.1, diagnosticLabel: "works-section" })
+  const { ref: contentRef, isVisible: isContentInView } = useIntersectionObserver<HTMLDivElement>({ once: true, threshold: 0.1, diagnosticLabel: "works-content" })
   const [isContentVisible, setIsContentVisible] = useState(false)
   const shouldReveal = isContentVisible && isContentInView
   const preparedRef = useRef<ReturnType<typeof prepareNativeVisual> | null>(null)
@@ -33,6 +34,10 @@ export default function WorkSection({ children }: { children: ReactNode }) {
   }, [isVisible, contentRef])
 
   useLayoutEffect(() => {
+    recordScrollDiagnostic("works", "state", { sectionInView: isVisible, contentInView: isContentInView, titleComplete: isContentVisible, shouldReveal })
+  }, [isVisible, isContentInView, isContentVisible, shouldReveal])
+
+  useLayoutEffect(() => {
     if (shouldReveal) preparedRef.current?.play()
   }, [isVisible, shouldReveal])
 
@@ -41,10 +46,14 @@ export default function WorkSection({ children }: { children: ReactNode }) {
       <SectionTitle
         title="001_WORKS"
         isVisible={isVisible}
-        onAnimationEnd={() => setIsContentVisible(true)}
+        onAnimationEnd={() => {
+          recordScrollDiagnostic("works-title", "complete-callback")
+          setIsContentVisible(true)
+        }}
       />
       <div
         ref={contentRef}
+        data-scroll-diagnostic="works"
         className={`${style.content} ${shouldReveal ? style.content_visible : ""}`}
         inert={!shouldReveal}
       >
