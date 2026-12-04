@@ -8,13 +8,15 @@ type SectionTitleProps = {
   isVisible: boolean
   animationDelay?: number
   onAnimationEnd?: () => void
+  timing?: "frames" | "elapsed"
 }
 export default function SectionTitle({
   title,
   subtitle,
   isVisible,
   animationDelay = SECTION_TITLE_CHARACTER_DELAY_MS,
-  onAnimationEnd
+  onAnimationEnd,
+  timing = "frames",
 }: SectionTitleProps) {
   return (
     <h2 className={style.container}>
@@ -27,6 +29,7 @@ export default function SectionTitle({
           displayCursor={true}
           animationDelay={animationDelay}
           onAnimationEnd={onAnimationEnd}
+          timing={timing}
         />
         {subtitle && (
           <span className={`${style.subtitle} ${

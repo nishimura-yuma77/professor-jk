@@ -1,8 +1,9 @@
-import type { AnimationEvent } from "react"
+import type { AnimationEvent, Ref } from "react"
 import type { PageTransitionPhase } from "@/hooks/usePageTransitionController"
 import style from "@/styles/providers/PageTransitionProvider.module.scss"
 
 type PageTransitionOverlayProps = {
+  overlayRef: Ref<HTMLDivElement>
   phase: PageTransitionPhase
   onCoverEnd: () => void
   onRevealEnd: () => void
@@ -15,6 +16,7 @@ const getVisualPhase = (phase: PageTransitionPhase) => {
 }
 
 export default function PageTransitionOverlay({
+  overlayRef,
   phase,
   onCoverEnd,
   onRevealEnd,
@@ -33,11 +35,13 @@ export default function PageTransitionOverlay({
 
   return (
     <div
+      ref={overlayRef}
+      data-page-transition-phase={phase}
       className={`${style.overlay} ${isActive ? style.active : ""} ${style[visualPhase]}`}
       aria-hidden="true"
     >
-      <span className={style.accent} onAnimationEnd={handleRevealEnd} />
-      <span className={style.panel} onAnimationEnd={handleCoverEnd}>
+      <span data-page-cover className={style.accent} onAnimationEnd={handleRevealEnd} />
+      <span data-page-cover className={style.panel} onAnimationEnd={handleCoverEnd}>
         <span className={`${style.intro_copy} ${
           showsIntro ? style.intro_copy_visible : ""
         }`}>

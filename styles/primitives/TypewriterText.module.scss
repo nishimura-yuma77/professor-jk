@@ -1,54 +1,40 @@
 .text {
+  position: relative;
+  display: inline-grid;
+  min-width: 0;
   white-space: pre-wrap;
-  .char {
-    opacity: 0;
-  }
-  .char_active {
-    animation: appear 0.01s forwards;
-  }
-  .cursor {
-    display: inline-block;
-    width: 0.45em;
-    height: 1em;
-    margin-left: 0.15em;
-
-    background-color: currentColor;
-    vertical-align: -0.1em;
-
-    animation: blink 1s step-end infinite;
-  }
 }
 
-@keyframes appear {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
+.reserve,
+.rendered { grid-area: 1 / 1; }
+.reserve { visibility: hidden; }
+.rendered { align-self: start; justify-self: start; }
+.reserve_cursor::after { content: ""; display: inline-block; width: 0.6em; }
+
+.cursor {
+  display: inline-block;
+  width: 0.45em;
+  height: 1em;
+  margin-left: 0.15em;
+  background-color: currentColor;
+  vertical-align: -0.1em;
+  animation: blink 1s step-end infinite;
+}
+
+.screen_reader_text {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 @keyframes blink {
-  0%,
-  50% {
-    opacity: 1;
-  }
-
-  51%,
-  100% {
-    opacity: 0;
-  }
+  0%, 50% { opacity: 1; }
+  51%, 100% { opacity: 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .text {
-    .char_active {
-      animation-delay: 0ms !important;
-      animation-duration: 0.01ms;
-    }
-
-    .cursor {
-      animation: none;
-    }
-  }
+  .cursor { animation: none; }
 }

@@ -106,10 +106,12 @@ $transfer-easing: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .fade_in {
+  opacity: 1;
   animation: fade-in var(--pose-duration) linear forwards;
 }
 
 .fade_out {
+  opacity: 0;
   clip-path: inset(0);
   animation: fade-out var(--pose-duration) linear forwards;
 }

@@ -1,8 +1,10 @@
 "use client"
 
-import Link from "next/link"
 import { usePathname } from "next/navigation"
 import {
+  useEffect,
+  useCallback,
+  useLayoutEffect,
   useRef,
   useState,
   type AnimationEvent,
@@ -10,28 +12,35 @@ import {
   type MouseEvent,
 } from "react"
 import style from "@/styles/feature/Header.module.scss"
-import TypewriterText from "@/components/primitives/TypewriterText"
+import HeaderMenu, { type MenuPhase } from "@/components/feature/HeaderMenu"
 import Logo from "@/components/ui/Logo"
 import useBodyScrollLock from "@/hooks/useBodyScrollLock"
-import { MENU_CHARACTER_DELAY_MS } from "@/const/animation"
-import { EXTERNAL_MENU, MENU } from "@/const/menu"
+import useHeaderScrollVisibility from "@/hooks/useHeaderScrollVisibility"
+import { playNativeVisual } from "@/lib/animationFrame"
+import { enterRevealEffect, markRevealStage, recordScrollDiagnostic, resetRevealDiagnostics } from "@/lib/scrollDiagnostics"
+import { MENU } from "@/const/menu"
+import useScrollComparison from "@/hooks/useScrollComparison"
 
 const menuItems = Object.values(MENU)
-const externalMenuItems = Object.values(EXTERNAL_MENU)
-type MenuPhase = "closed" | "background" | "terminal" | "typing" | "ready"
 
-export default function Header() {
+type HeaderProps = {
+  revealOnScroll?: boolean
+}
+
+export default function Header({ revealOnScroll = false }: HeaderProps) {
   const pathname = usePathname()
+  const comparison = useScrollComparison()
+  const scopedInert = revealOnScroll && comparison.scopedInert
+  const headerRef = useRef<HTMLElement>(null)
   const menuButtonRef = useRef<HTMLButtonElement>(null)
   const menuRef = useRef<HTMLElement>(null)
   const completedMenuItemsRef = useRef(new Set<string>())
+  const focusRestoreFrameRef = useRef<number | null>(null)
   const [menuPhase, setMenuPhase] = useState<MenuPhase>("closed")
   const [hoveredMenuHref, setHoveredMenuHref] = useState<string | null>(null)
+  const [hasHeaderFocus, setHasHeaderFocus] = useState(false)
+  const [isRestoringFocus, setIsRestoringFocus] = useState(false)
   const isMenuOpen = menuPhase !== "closed"
-  const isTerminalVisible = menuPhase === "terminal"
-    || menuPhase === "typing"
-    || menuPhase === "ready"
-  const isTypingVisible = menuPhase === "typing" || menuPhase === "ready"
   const isMenuInteractive = menuPhase === "ready"
   const isMenuAnimating = isMenuOpen && !isMenuInteractive
   const menuButtonLabel = menuPhase === "closed"
@@ -41,6 +50,44 @@ export default function Header() {
       : "EXEC"
 
   useBodyScrollLock(isMenuOpen)
+  const isScrollVisible = useHeaderScrollVisibility(revealOnScroll, isMenuOpen)
+  const isHeaderVisible = isScrollVisible || hasHeaderFocus || isRestoringFocus
+
+  useLayoutEffect(() => {
+    if (revealOnScroll) resetRevealDiagnostics("header")
+  }, [revealOnScroll])
+
+  useLayoutEffect(() => {
+    if (!revealOnScroll) return
+    const attemptId = enterRevealEffect("header", isHeaderVisible)
+    const inner = headerRef.current?.querySelector<HTMLElement>(`.${style.inner}`)
+    if (!inner) return
+    markRevealStage(attemptId, "styleReadStartedAt")
+    const current = getComputedStyle(inner)
+    const from = { opacity: current.opacity, transform: current.transform }
+    const visibility = current.visibility
+    markRevealStage(attemptId, "styleReadEndedAt")
+    const to = { opacity: isHeaderVisible ? 1 : 0, transform: isHeaderVisible ? "translateY(0)" : "translateY(-100%)" }
+    recordScrollDiagnostic("header", "state", { visible: isHeaderVisible, from, to, windowY: window.scrollY, visibility, attemptId })
+    if (!isHeaderVisible && Number(from.opacity) === 0) {
+      inner.style.opacity = "0"
+      inner.style.transform = to.transform
+      inner.style.visibility = "hidden"
+      return
+    }
+    inner.style.visibility = "visible"
+    // rAF自体が秒単位で遅れる環境では、追加の描画待ちを挟まない。
+    // 反転時もcleanupが保存した現在の位置・不透明度から通常再生する。
+    return playNativeVisual(inner, from, to, 300, () => {
+      if (!isHeaderVisible) inner.style.visibility = "hidden"
+    }, attemptId)
+  }, [revealOnScroll, isHeaderVisible])
+
+  useEffect(() => () => {
+    if (focusRestoreFrameRef.current !== null) {
+      cancelAnimationFrame(focusRestoreFrameRef.current)
+    }
+  }, [])
 
   const openMenu = () => {
     completedMenuItemsRef.current.clear()
@@ -51,14 +98,20 @@ export default function Header() {
     setMenuPhase(prefersReducedMotion ? "ready" : "background")
   }
 
-  const closeMenu = (restoreFocus = false) => {
+  const closeMenu = useCallback((restoreFocus = false) => {
     completedMenuItemsRef.current.clear()
     setHoveredMenuHref(null)
     setMenuPhase("closed")
     if (restoreFocus) {
-      requestAnimationFrame(() => menuButtonRef.current?.focus())
+      // navを閉じた瞬間のblurで、戻り先のヘッダーまでinertにしない。
+      setIsRestoringFocus(true)
+      focusRestoreFrameRef.current = requestAnimationFrame(() => {
+        menuButtonRef.current?.focus()
+        setIsRestoringFocus(false)
+        focusRestoreFrameRef.current = null
+      })
     }
-  }
+  }, [])
 
   const toggleMenu = () => {
     if (isMenuAnimating) return
@@ -70,19 +123,19 @@ export default function Header() {
     }
   }
 
-  const handleBackgroundAnimationEnd = (event: AnimationEvent<HTMLElement>) => {
+  const handleBackgroundAnimationEnd = useCallback((event: AnimationEvent<HTMLElement>) => {
     if (event.target === event.currentTarget && menuPhase === "background") {
       setMenuPhase("terminal")
     }
-  }
+  }, [menuPhase])
 
-  const handleTerminalAnimationEnd = (event: AnimationEvent<HTMLDivElement>) => {
+  const handleTerminalAnimationEnd = useCallback((event: AnimationEvent<HTMLDivElement>) => {
     if (event.target === event.currentTarget && menuPhase === "terminal") {
       setMenuPhase("typing")
     }
-  }
+  }, [menuPhase])
 
-  const handleMenuItemTypeEnd = (href: string) => {
+  const handleMenuItemTypeEnd = useCallback((href: string) => {
     if (menuPhase !== "typing") return
 
     completedMenuItemsRef.current.add(href)
@@ -92,7 +145,7 @@ export default function Header() {
         menuRef.current?.querySelector<HTMLAnchorElement>("a")?.focus()
       })
     }
-  }
+  }, [menuPhase])
 
   const handleHeaderKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (!isMenuOpen) return
@@ -127,13 +180,28 @@ export default function Header() {
     }
   }
 
-  const handleMenuBackdropClick = (event: MouseEvent<HTMLElement>) => {
+  const handleMenuBackdropClick = useCallback((event: MouseEvent<HTMLElement>) => {
     if (event.target === event.currentTarget) closeMenu(true)
-  }
+  }, [closeMenu])
 
   return (
-    <header className={style.container} onKeyDown={handleHeaderKeyDown}>
-      <div className={style.inner}>
+    <header
+      ref={headerRef}
+      className={`${style.container} ${revealOnScroll ? style.scroll_header : ""} ${
+        isHeaderVisible ? style.header_visible : style.header_hidden
+      }`}
+      inert={scopedInert ? undefined : !isHeaderVisible}
+      data-visible={isHeaderVisible}
+      data-reveal-state={isHeaderVisible ? "visible" : "hidden"}
+      onKeyDown={handleHeaderKeyDown}
+      onFocusCapture={() => setHasHeaderFocus(true)}
+      onBlurCapture={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+          setHasHeaderFocus(false)
+        }
+      }}
+    >
+      <div className={style.inner} data-scroll-diagnostic="header" inert={scopedInert ? !isHeaderVisible : undefined}>
         <div className={style.logo_area}>
           <span className={style.bar} aria-hidden="true" />
           <Logo />
@@ -167,118 +235,12 @@ export default function Header() {
             <span className={style.menu_command_cursor} />
           </span>
         </button>
-
-        <nav
-          ref={menuRef}
-          id="main-menu"
-          className={`${style.menu} ${isMenuOpen ? style.menu_open : ""} ${
-            menuPhase === "background" ? style.menu_background : ""
-          }`}
-          aria-label="メインメニュー"
-          onClick={handleMenuBackdropClick}
-          onAnimationEnd={handleBackgroundAnimationEnd}
-        >
-          <div
-            className={`${style.terminal_panel} ${
-              isTerminalVisible ? style.terminal_panel_visible : ""
-            } ${menuPhase === "terminal" ? style.terminal_panel_drop : ""}`}
-            onAnimationEnd={handleTerminalAnimationEnd}
-          >
-            <div className={style.terminal_header} aria-hidden="true">
-              <span>NAVIGATION TERMINAL</span>
-              <span>SESSION ACTIVE</span>
-            </div>
-            <ul className={style.menu_list}>
-              {menuItems.map((item) => {
-                const isCurrent = item.href === "/"
-                  ? pathname === item.href
-                  : pathname === item.href || pathname.startsWith(`${item.href}/`)
-
-                return (
-                  <li key={item.href}>
-                    <Link
-                      href={item.href}
-                      className={`${style.menu_link} ${
-                        isCurrent ? style.menu_link_current : ""
-                      }`}
-                      aria-current={isCurrent ? "page" : undefined}
-                      aria-disabled={isMenuOpen && !isMenuInteractive}
-                      tabIndex={isMenuOpen && !isMenuInteractive ? -1 : undefined}
-                      onMouseEnter={() => setHoveredMenuHref(item.href)}
-                      onMouseLeave={() => setHoveredMenuHref(null)}
-                      onClick={(event) => {
-                        if (isMenuOpen && !isMenuInteractive) {
-                          event.preventDefault()
-                          return
-                        }
-                        if (isMenuOpen) closeMenu(true)
-                      }}
-                    >
-                      <span
-                        className={`${style.menu_prompt} ${
-                          isTypingVisible ? style.menu_prompt_visible : ""
-                        }`}
-                        aria-hidden="true"
-                      >
-                        &gt;
-                      </span>
-                      <span className={style.menu_text}>
-                        <span className={style.menu_label}>
-                          <TypewriterText
-                            text={item.label}
-                            isVisible={isTypingVisible}
-                            animationDelay={MENU_CHARACTER_DELAY_MS}
-                            displayCursor={menuPhase === "typing"
-                              || (isMenuInteractive && hoveredMenuHref === item.href)}
-                            onAnimationEnd={() => handleMenuItemTypeEnd(item.href)}
-                          />
-                        </span>
-                        {item.subLabel && (
-                          <span className={`${style.menu_sublabel} ${
-                            isMenuInteractive ? style.menu_sublabel_visible : ""
-                          }`}>
-                            {item.subLabel}
-                          </span>
-                        )}
-                      </span>
-                    </Link>
-                  </li>
-                )
-              })}
-            </ul>
-            <div
-              className={`${style.external_menu} ${
-                isMenuInteractive ? style.external_menu_visible : ""
-              }`}
-              aria-hidden={!isMenuInteractive}
-            >
-              <p className={style.external_menu_title}>EXTERNAL CHANNELS</p>
-              <ul className={style.external_menu_list}>
-                {externalMenuItems.map((item) => (
-                  <li key={item.href}>
-                    <a
-                      href={item.href}
-                      className={style.external_menu_link}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      aria-label={`${item.label}を新しいタブで開く`}
-                      tabIndex={isMenuInteractive ? undefined : -1}
-                    >
-                      <span className={style.external_menu_prompt} aria-hidden="true">
-                        &gt;
-                      </span>
-                      <span>{item.label}</span>
-                      <span className={style.external_menu_arrow} aria-hidden="true">
-                        ↗
-                      </span>
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          </div>
-        </nav>
       </div>
+      <HeaderMenu phase={menuPhase} pathname={pathname} hoveredHref={hoveredMenuHref} menuRef={menuRef}
+        memoizeClosed={comparison.memoizeClosedMenu} scopedInert={scopedInert}
+        onBackdropClick={handleMenuBackdropClick} onBackgroundEnd={handleBackgroundAnimationEnd}
+        onTerminalEnd={handleTerminalAnimationEnd} onTypeEnd={handleMenuItemTypeEnd}
+        onHover={setHoveredMenuHref} onClose={closeMenu} />
     </header>
   )
 }
