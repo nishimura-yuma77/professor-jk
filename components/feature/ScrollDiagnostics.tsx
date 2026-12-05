@@ -33,7 +33,7 @@ function snapshot() {
       opacity: css.opacity, visibility: css.visibility, display: css.display, clipPath: css.clipPath })
   }
   return {
-    version: getScrollComparison().directStart ? "scroll-diagnostics-v4" : "scroll-diagnostics-v3",
+    version: getScrollComparison().isolation !== "off" ? "scroll-diagnostics-v5" : getScrollComparison().directStart ? "scroll-diagnostics-v4" : "scroll-diagnostics-v3",
     time: Math.round(performance.now()), hidden: document.hidden,
     scroll: { x: window.scrollX, y: window.scrollY, documentTop: document.scrollingElement?.scrollTop,
       viewportTop: viewport?.pageTop, viewportOffset: viewport?.offsetTop, viewportHeight: viewport?.height },
@@ -133,7 +133,7 @@ export default function ScrollDiagnostics() {
       </button>
       <section id="scroll-diagnostic-report" hidden={!report}>
         {report && <>
-          <h2>スクロール診断 {comparison?.directStart ? "v4" : "v3"}</h2>
+          <h2>スクロール診断 {comparison?.isolation !== "off" ? "v5" : comparison?.directStart ? "v4" : "v3"}</h2>
           <p>比較条件{comparison?.caseId}：{comparison?.label}（変更は再読み込みで反映）</p>
           <nav className={style.caseLinks} aria-label="比較条件の切替">
             {/* _topはサイト内SPA遷移の捕捉対象外。条件切替は必ずdocumentを再読み込みする。 */}
@@ -141,6 +141,10 @@ export default function ScrollDiagnostics() {
               <a key={id} href={`?scroll-debug=1&scroll-case=${id}`} target="_top" aria-current={comparison?.caseId === id ? "page" : undefined}>{id} {label}</a>
             ))}
           </nav>
+          {comparison?.directStart && <nav className={style.caseLinks} aria-label="描画構成の比較">
+            <a href="?scroll-debug=1&scroll-case=E&scroll-isolation=full" target="_top" aria-current={comparison.isolation === "full" ? "page" : undefined}>全体版</a>
+            <a href="?scroll-debug=1&scroll-case=E&scroll-isolation=minimal" target="_top" aria-current={comparison.isolation === "minimal" ? "page" : undefined}>最小版</a>
+          </nav>}
           <p>最初のスクロールから6秒間計測します。「待ち」は更新・DOM処理等を含み、readyは設定後の通知待ちです。描画完了は示しません。</p>
           <p>Slackには短い診断サマリーを貼ってください。</p>
           <div className={style.actions}>

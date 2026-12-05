@@ -37,6 +37,18 @@
   }
 }
 
+// 診断URL限定。背景・影・filter・clipの除外は疑似要素を含めない。
+.scroll_header[data-scroll-isolation-plain="plain"] .inner {
+  &, * { background: none !important; box-shadow: none !important; text-shadow: none !important; filter: none !important; }
+}
+.scroll_header[data-scroll-isolation-plain="no-filter"] .inner { &, * { filter: none !important; } }
+.scroll_header[data-scroll-isolation-plain="no-svg"] .inner svg { visibility: hidden !important; }
+.scroll_header[data-scroll-isolation-plain="no-background"] .inner { &, * { background: none !important; box-shadow: none !important; text-shadow: none !important; } }
+.scroll_header[data-scroll-isolation-plain="no-clip"] .inner { &, * { clip-path: none !important; } }
+.scroll_header[data-scroll-isolation-plain="no-effects"] .inner { &, * { filter: none !important; clip-path: none !important; } svg { visibility: hidden !important; } }
+.scroll_header[data-scroll-isolation-plain="no-animation"] .inner { *, *::before, *::after { animation: none !important; transition: none !important; } }
+.scroll_header[data-scroll-isolation-plain="paint-lite"] .inner { &, * { background: none !important; box-shadow: none !important; text-shadow: none !important; filter: none !important; } }
+
 .header_hidden {
   pointer-events: none;
 

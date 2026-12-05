@@ -1,4 +1,5 @@
 import { getScrollComparison } from "./scrollComparison.ts"
+import { readScrollIsolation } from "./scrollIsolation.ts"
 
 type DiagnosticData = Record<string, unknown>
 type DiagnosticEntry = { time: number; target: string; event: string; data: DiagnosticData }
@@ -177,6 +178,7 @@ export function traceVisual(element: HTMLElement, event: string, data: Diagnosti
 export function readScrollDiagnostics() {
   const now = performance.now()
   return { entries: [...entries], states: { ...states }, droppedEntries,
+    isolation: readScrollIsolation(),
     comparison: { ...getScrollComparison(), analyticsStatus, menuCommits,
       menuCommitsDuringProbe: timingProbe ? timingProbe.menuCommitsDuring ?? menuCommits - timingProbe.menuCommitsAtStart : undefined },
     milestones: { header: { ...milestones.header }, works: { ...milestones.works } },

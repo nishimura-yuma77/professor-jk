@@ -1,3 +1,5 @@
+import { isIsolationMode, type IsolationMode } from "./scrollIsolation.ts"
+
 export type ScrollComparisonCase = "A" | "B" | "C" | "D" | "E"
 
 const labels: Record<ScrollComparisonCase, string> = {
@@ -9,8 +11,11 @@ export function parseScrollComparison(search: string) {
   const enabled = params.get("scroll-debug") === "1"
   const requested = params.get("scroll-case")
   const caseId: ScrollComparisonCase = enabled && (requested === "B" || requested === "C" || requested === "D" || requested === "E") ? requested : "A"
+  const requestedIsolation = params.get("scroll-isolation")
+  const isolation: IsolationMode = enabled && caseId === "E" && isIsolationMode(requestedIsolation)
+    ? requestedIsolation : "off"
   return { enabled, caseId, label: labels[caseId], memoizeClosedMenu: caseId === "B",
-    scopedInert: caseId === "C", analyticsEnabled: caseId !== "D", directStart: caseId === "E" }
+    scopedInert: caseId === "C", analyticsEnabled: caseId !== "D", directStart: caseId === "E", isolation }
 }
 
 const serverComparison = parseScrollComparison("")

@@ -88,3 +88,18 @@
   visibility: visible;
   transform: none;
 }
+
+// 診断URL限定の描画切り分け。レイアウトとルートのWAAPIは維持する。
+// 背景・影・filter・clipの除外は実要素のみ。疑似要素の装飾は残す。
+.content[data-scroll-isolation-plain="plain"] {
+  &, * { background: none !important; box-shadow: none !important; text-shadow: none !important; filter: none !important; clip-path: none !important; }
+  * { animation: none !important; transition: none !important; }
+  svg { visibility: hidden !important; }
+}
+.content[data-scroll-isolation-plain="no-filter"] { &, * { filter: none !important; } }
+.content[data-scroll-isolation-plain="no-svg"] svg { visibility: hidden !important; }
+.content[data-scroll-isolation-plain="no-background"] { &, * { background: none !important; box-shadow: none !important; text-shadow: none !important; } }
+.content[data-scroll-isolation-plain="no-clip"] { &, * { clip-path: none !important; } }
+.content[data-scroll-isolation-plain="no-effects"] { &, * { filter: none !important; clip-path: none !important; } svg { visibility: hidden !important; } }
+.content[data-scroll-isolation-plain="no-animation"] { *, *::before, *::after { animation: none !important; transition: none !important; } }
+.content[data-scroll-isolation-plain="paint-lite"] { &, * { background: none !important; box-shadow: none !important; text-shadow: none !important; filter: none !important; clip-path: none !important; } svg { visibility: hidden !important; } }

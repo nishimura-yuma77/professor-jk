@@ -20,3 +20,9 @@
   filter: blur(110px);
   pointer-events: none;
 }
+
+.background[data-scroll-isolation-background="off"] {
+  isolation: auto;
+  overflow: visible;
+  background: var(--color-background);
+}

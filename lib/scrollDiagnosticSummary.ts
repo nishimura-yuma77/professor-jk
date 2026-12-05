@@ -8,6 +8,7 @@ type SummaryReport = Pick<ReturnType<typeof readScrollDiagnostics>, "timingProbe
   revealAttempts?: ReturnType<typeof readScrollDiagnostics>["revealAttempts"]
   worksConditions?: ReturnType<typeof readScrollDiagnostics>["worksConditions"]
   comparison?: ReturnType<typeof readScrollDiagnostics>["comparison"]
+  isolation?: ReturnType<typeof readScrollDiagnostics>["isolation"]
   version: string; time: number
   scroll: { y: number; viewportHeight?: number }
   header: { visual: Visual | null }
@@ -77,6 +78,7 @@ export function formatScrollDiagnosticSummary(report: SummaryReport) {
     `タイマー：${metric(probe?.timerCallbacks, probe?.maxTimerGapMs)}`,
   ]
   if (report.comparison?.enabled) lines.push(`GA：${report.comparison.analyticsStatus}／計測中メニュー更新：${report.comparison.menuCommitsDuringProbe ?? "未計測"}回`)
+  if (report.isolation && report.isolation.mode !== "off") lines.push(`構成：${report.isolation.mode}／準備：${report.isolation.status}／位置差：${report.isolation.maxDelta === undefined ? "未計測" : `${report.isolation.maxDelta}px`}`)
   if (probe) lines.push(`${probe.status === "running" ? "前回から" : "終了時の待ち"}：rAF ${probe.sinceLastRafMs}ms／タイマー ${probe.sinceLastTimerMs}ms`)
   lines.push(`長時間タスク：${!probe ? "未計測" : probe.longTaskSupported ? `${probe.longTasks}件` : "非対応"}`)
   if (report.revealAttempts) {

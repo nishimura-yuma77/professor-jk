@@ -10,6 +10,7 @@ import DataSection from "@/components/feature/DataSection";
 import Footer from "@/components/feature/Footer";
 import PageBackground from "@/components/ui/PageBackground"
 import ScrollDiagnostics from "@/components/feature/ScrollDiagnostics"
+import { ScrollIsolationProvider, ScrollIsolationRegion } from "@/components/feature/ScrollIsolation"
 
 const homeWorks = [...WORKS].sort(
   (a, b) => Number(b.period === "現在") - Number(a.period === "現在")
@@ -17,19 +18,21 @@ const homeWorks = [...WORKS].sort(
 
 export default function Home() {
   return (
-    <>
+    <ScrollIsolationProvider>
       <Header revealOnScroll />
       <PageBackground className={style.main}>
-        <HeroSection />
+        <ScrollIsolationRegion name="hero"><HeroSection /></ScrollIsolationRegion>
         <WorkSection>
           {homeWorks.map((work) => <HomeWorkCard key={work.code} work={work} />)}
         </WorkSection>
-        <ExperimentSection />
-        <BlogSection />
-        <DataSection />
+        <ScrollIsolationRegion name="lower">
+          <ExperimentSection />
+          <BlogSection />
+          <DataSection />
+        </ScrollIsolationRegion>
       </PageBackground>
-      <Footer />
+      <ScrollIsolationRegion name="footer"><Footer /></ScrollIsolationRegion>
       <ScrollDiagnostics />
-    </>
+    </ScrollIsolationProvider>
   );
 }
